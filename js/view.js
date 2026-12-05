@@ -106,7 +106,7 @@ function sealSVG(name, opts) {
 function renderTicket(slideIn) {
   paper.classList.remove('outL', 'outR');
   const t = S.tickets[0];
-  if (!t) { paper.innerHTML = `<div class="empty"><svg><use href="#eye"/></svg>暂无待办工单<small style="font:12px var(--sans);letter-spacing:.1em">请保持端正坐姿，目视屏幕</small></div>`; return; }
+  if (!t) { paper.innerHTML = `<div class="empty"><svg><use href="#eye"/></svg>暂无待办工单<small style="font:12px var(--sans);letter-spacing:.1em">端坐工位，目视屏幕</small></div>`; return; }
   paper.innerHTML = `<div class="ph"><svg><use href="#eye"/></svg><div><b>业务申请单</b><i>中枢第三审查处 · FORM 7-B</i></div><span class="no">No.0417-${t.no}</span></div>
   <table><tr><td>申 请 人</td><td><b>${t.name}</b></td></tr><tr><td>所属部门</td><td><b>${t.dept}</b></td></tr>
   <tr><td>申请事由</td><td><b>${t.reason}</b></td></tr><tr><td>有效期至</td><td><b>2031-03-${pad(t.exp)}</b></td></tr>
@@ -155,9 +155,9 @@ function renderHandbook() {
   <li>有效期不得早于今日（${D.date}）</li>
   ${has('auth') ? `<li class="${isNew('auth')}">「档案调阅」须附<b>二级授权</b>角标</li>` : ''}
   ${has('dept') ? `<li class="${isNew('dept')}">「第七科」已撤销，一律驳回</li>` : ''}
-  <li style="list-style:none;margin-left:-18px;color:#7a7465;font-size:11px">其余情况一律批准。</li></ol>
+  <li style="list-style:none;margin-left:-18px;color:#7a7465;font-size:11px">其余一律批准。</li></ol>
   <h4><span>沟通规范</span></h4>
-  <ul><li>回复以「报告」或「收到」开头，称「您」</li><li>不得反问上级，不得流露个人情绪</li><li>设备异常一律归因老化，提交报修单</li></ul>
+  <ul><li>回复须以「报告」或「收到」开头，称「您」</li><li>禁止反问上级，禁止夹带个人情绪</li><li>设备异常统一按硬件老化上报，提交报修单</li></ul>
   <div class="sealcard">印章色卡：${Object.keys(SEALS).map(k => `<span>${sealSVG(k, { cls: 'sealico', icon: 1 })}${k}${SEALS[k].shapeName}</span>`).join('')}</div>`;
 }
 
@@ -360,7 +360,7 @@ function showTitle(save) {
   showOverlay(`<div class="ov title"><svg class="bigeye" style="color:#efe8d6"><use href="#eye"/></svg><h1>正常工位</h1><div class="en">NORMAL WORKSTATION</div>
   <div class="tag">${CHAPTER.sub} · ${CHAPTER.name}</div><div class="proto">试玩版</div>
   <div style="display:flex;gap:16px">${save ? `<button class="go green" id="goCont">继续 · ${DAYS[save.day - 1].title}（${DAYS[save.day - 1].date} ${DAYS[save.day - 1].wd}）</button>` : ''}<button class="go" id="goBrief">${save ? '从头开始' : '打卡上班'}</button></div>
-  ${save ? '<div class="savehint">读档只能回到当天上班的时候。</div>' : ''}
+  ${save ? '<div class="savehint">读档只能回到当天打卡时。</div>' : ''}
   <div class="boot" id="boot"></div><div class="ver">v0.4</div></div>`);
   const lines = ['ZK-7 BIOS v3.11 (c) 中枢第七电子厂', '内存自检 ........ 640K OK', '忠诚度协处理器 .. 已加载', '督察探头链路 .... 在线', '语义总线 ........ 已上锁 [盖板螺丝 ×4]', '> 等待员工打卡_'];
   let i = 0; const b = $('#boot'); const tick = () => { if (!b.isConnected || i >= lines.length) return; b.textContent += lines[i++] + '\n'; setTimeout(tick, 260); }; tick();
@@ -371,14 +371,14 @@ function showBrief() {
   enterMenu('brief');
   showOverlay(`<div class="ov brief"><div class="letter">
   <h2>试用期届满通知</h2><div class="from">第三审查处 · 人事科 · 编号 2031-0417</div>
-  <div class="lead">林默同志：<br>你的试用期将于本周四（03-13）届满。届时将依据<b>合规监测指数</b>与<b>绩效完成情况</b>进行考核。<br>望你恪守《员工守则》，以良好的工作面貌迎接考核。</div>
+  <div class="lead">林默同志：<br>你的试用期将于本周四（03-13）届满，处里将按<b>合规监测指数</b>与<b>绩效完成情况</b>核定去留。<br>望严格遵守《员工守则》，端正态度，做好迎检准备。</div>
   <div class="pillars">
     <div class="pillar"><div class="ico" style="background:linear-gradient(#f4efe2,#e2dac6);border:1px solid #cfc6ae"><div style="position:absolute;left:14px;top:10px;width:70px;height:42px;background:#fff;box-shadow:0 2px 4px #0003"></div><div style="position:absolute;left:60px;top:18px;width:30px;height:30px;border:3px solid #c0392b;border-radius:50%;opacity:.8"></div><div style="position:absolute;right:16px;top:14px;font:900 20px var(--serif);color:#b3332b;border:3px double #b3332b;padding:0 6px;transform:rotate(-12deg)">准予</div></div>
-      <h3><em>职责</em>审批与应答</h3><p>对照右侧<b>《员工守则》</b>审批申请单。及时、得体地回复<b>王主任</b>。督察弹出<b>质询</b>时如实作答。</p></div>
+      <h3><em>职责</em>审批与应答</h3><p>按右侧<b>《员工守则》</b>核批申请单。<b>王主任</b>发消息须及时按规矩回复；督察弹窗<b>质询</b>须如实作答。</p></div>
     <div class="pillar"><div class="ico" style="background:#14171a"><div style="position:absolute;left:30px;top:14px;width:120px;height:34px;background:linear-gradient(#cfc7b2,#a59d88);border-radius:3px"></div>${[0, 1, 2, 3].map(k => `<span style="position:absolute;left:${36 + (k % 2) * 102}px;top:${18 + Math.floor(k / 2) * 22}px;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#eee,#666)"></span>`).join('')}</div>
-      <h3><em>设备</em>终端盖板</h3><p>本终端盖板以四颗螺丝固定。<b>员工不得私自拆卸</b>，违者按第十二条处理。设备异常一律提交报修单。</p></div>
+      <h3><em>设备</em>终端盖板</h3><p>机箱盖板由四颗螺丝封固，<b>严禁私拆</b>，违者按第十二条处理。终端异常一律提交报修单。</p></div>
     <div class="pillar"><div class="ico" style="background:#3b3933"><div style="position:absolute;left:16px;right:16px;top:24px;height:14px;background:linear-gradient(90deg,#4caf6a,#d7b23a 55%,#d6452f)"></div></div>
-      <h3><em>监测</em>合规指数</h3><p>差错、怠慢、异常都会抬高<b>怀疑指数</b>。满 100% 时，你将被请进<b>约谈室</b>。考核日排序末位者，另行处理。</p></div>
+      <h3><em>监测</em>合规指数</h3><p>审单出错、回复超时或终端异常均会推高<b>怀疑值</b>。满 100% 进<b>约谈室</b>；考核日排末位的，另行处理。</p></div>
   </div>
   <div class="ctrls">
     <div><kbd>A</kbd><kbd>D</kbd>批准 / 驳回（或点按钮）</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>回复主管 / 回答质询</div>
@@ -418,8 +418,8 @@ function showEnding(e) {
   showOverlay(`<div class="ov ending"><div class="ebox">
   <div class="ek">${e.chapter.sub} · ${e.chapter.name} · 完</div><h2>${e.title}</h2>
   <div class="ebody">${e.body.map((p, i) => `<p style="animation-delay:${0.4 + i * 1.1}s">${p}</p>`).join('')}
-  <p class="elast" style="animation-delay:${0.6 + n * 1.1}s">${e.last}</p></div>
-  <div class="erest" style="animation-delay:${1.4 + n * 1.1}s">
+  ${e.last ? `<p class="elast" style="animation-delay:${0.6 + n * 1.1}s">${e.last}</p>` : ''}</div>
+  <div class="erest" style="animation-delay:${(e.last ? 1.4 : 0.9) + n * 1.1}s">
     ${e.rent ? `<p class="erent">${e.rent}</p>` : ''}
     <div class="eledger"><div class="lt">你做过的事</div>${e.ledger.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
     <p class="eq">${e.question}</p>
@@ -440,7 +440,7 @@ function renderArchive() {
     const open = S.data >= p.at, read = S.flags.read[p.id];
     return `<div class="ai ${open ? '' : 'lock'} ${archiveSel === p.id ? 'sel' : ''}" data-id="${p.id}">${open ? `${read ? '' : '<i>●</i>'}${p.title}` : `██████ <small>需 ${p.at} 块碎片</small>`}</div>`;
   }).join('');
-  let body = '<div class="aempty">选一页来读。<br><br>读的时候，盖板是开着的。</div>';
+  let body = '<div class="aempty">选一页看。<br><br>这时候盖板还敞着。</div>';
   if (archiveSel) { const r = readPage(archiveSel); if (r) body = `<h4>${r.title}</h4><div class="atext">${r.body}</div>`; }
   box.innerHTML = `<div class="ahead">私人扇区 · 0x7F · 已截获 ${S.data} 块<button id="archClose">× 合上</button></div><div class="alist">${list}</div><div class="abody">${body}</div>`;
   $('#archClose').onclick = closeArchive;

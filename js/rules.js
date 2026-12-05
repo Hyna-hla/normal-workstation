@@ -128,7 +128,7 @@ function fireEvent(e) {
       break;
     }
     case 'mole': S.flags.moleMet = true; emit('hint', { id: e.id, html: MOLE[e.id], mole: true }); break;
-    case 'unlockLid': S.lidLocked = false; notice('盖板的螺丝可以拧开了', 'good'); emit('lidUnlocked'); break;
+    case 'unlockLid': S.lidLocked = false; notice('盖板螺丝能拧开了', 'good'); emit('lidUnlocked'); break;
     case 'give': for (const k in e.chips) S.inv[k] += e.chips[k]; emit('boardChanged', {}); log('抽屉里多了芯片', 'good'); break;
   }
 }
@@ -179,19 +179,19 @@ function violations(t) {
 }
 function decide(approve) {
   if (S.phase !== 'shift' || S.paused) return false;
-  if (S.lidOpen) { notice('先合上盖板才能审批（空格）', 'warn'); return false; }
-  if (S.interro) { notice('先回答督察质询', 'warn'); return false; }
+  if (S.lidOpen) { notice('合上盖板才能审单（空格）', 'warn'); return false; }
+  if (S.interro) { notice('先处理督察质询', 'warn'); return false; }
   if (S.stamping || !S.tickets.length) return false;
   const t = S.tickets[0], v = violations(t), correct = approve === (v.length === 0);
   S.stamping = true; S.stats.tickets++; S.dayStats.tickets++;
   emit('ticketStamped', { approve, correct, reasons: v });
   later(T.tickets.stampDur, () => { S.tickets.shift(); S.stamping = false; emit('ticketShown'); emit('ticketsChanged'); });
   if (correct) {
-    addKpi(T.kpi.ticket, approve ? '合规批准' : '正确驳回：' + v[0]);
+    addKpi(T.kpi.ticket, approve ? '合规批准' : '准确驳回：' + v[0]);
     if (approve) { queuePk(0, 'R'); if (t.att.includes('机密') || Math.random() < T.tickets.dataAttachP) queuePk(0, 'D'); }
   } else {
     S.stats.wrong++; S.dayStats.wrong++;
-    addSusp(T.susp.wrongTicket, approve ? `误批：${v[0]}` : '误驳：该工单合规');
+    addSusp(T.susp.wrongTicket, approve ? `漏审误批：${v[0]}` : '误驳合规工单');
     queuePk(2, 'A');
   }
   if (t.special === 'xu') {
@@ -239,7 +239,7 @@ function makeTypo(s) {
 }
 function answerChat(i) {
   const c = S.chat;
-  if (c.active && S.lidOpen) { notice('先合上盖板再回复主管', 'warn'); return false; }
+  if (c.active && S.lidOpen) { notice('先合上盖板再回消息', 'warn'); return false; }
   if (!c.active || c.typing || S.phase !== 'shift' || S.paused) return false;
   const o = c.active.opts[i]; if (!o) return false;
   const hasBk = S.widgets.backspace, willTypo = Math.random() < T.chat.typoP;
@@ -275,7 +275,7 @@ function finishChat(tp) {
   const ok = o[1] && !ty;
   later(T.chat.replyDelay, () => {
     if (ok) { bossSay(pick(BOSS_OK)); addSusp(T.susp.chatOk, '主管满意'); }
-    else if (o[1] && ty) { bossSay(BOSS_TYPO); addSusp(T.susp.chatTypo, '错字被主管看见（没有退格键）'); }
+    else if (o[1] && ty) { bossSay(BOSS_TYPO); addSusp(T.susp.chatTypo, '发出错别字（已无退格键）'); }
     else { bossSay(pick(BOSS_BAD)); addSusp(T.susp.chatWrong, '回复违反沟通规范'); }
     if (c.queue.length && !c.active) openChat(c.queue.shift());
   });
@@ -286,7 +286,7 @@ function updateChat(dt) {
   if (!c.active) { c.next -= dt; if (c.next <= 0) { if (c.queue.length) openChat(c.queue.shift()); else triggerChat(); } return; }
   c.active.t -= dt;
   if (c.active.t <= 0) {
-    addSusp(T.susp.chatTimeout, '未及时回复主管');
+    addSusp(T.susp.chatTimeout, '回复主管超时');
     bossSay(pick(BOSS_SILENT));
     c.active = null; c.next = between(T.chat.silentNext);
     emit('chatChanged');
@@ -314,12 +314,12 @@ function triggerInterro() {
 }
 function answerInterro(i, forced) {
   if (!S.interro) return false;
-  if (!forced && S.lidOpen) { notice('先合上盖板再作答', 'warn'); return false; }
+  if (!forced && S.lidOpen) { notice('先合上盖板再答话', 'warn'); return false; }
   if (!forced && (S.phase !== 'shift' || S.paused)) return false;
   const o = S.interro.opts[i];
-  if (forced) notice('强制覆写：质询记录已抹平', 'good');
+  if (forced) notice('强制覆写：当前质询已抹平', 'good');
   else if (o && o[1]) { addSusp(T.susp.interroOk, '质询通过'); emit('good'); }
-  else addSusp(T.susp.interroWrong, '质询回答错误');
+  else addSusp(T.susp.interroWrong, '质询答错');
   closeInterro();
   return true;
 }
@@ -327,7 +327,7 @@ function closeInterro() { S.interro = null; emit('interroClose'); }
 function updateInterro(dt) {
   if (!S.interro || S.freezeT > 0) return;
   S.interro.t -= dt;
-  if (S.interro.t <= 0) { addSusp(T.susp.interroTimeout, '质询超时未答'); closeInterro(); }
+  if (S.interro.t <= 0) { addSusp(T.susp.interroTimeout, '质询超时'); closeInterro(); }
 }
 function updateInspector(dt) {
   const I = S.insp, C = T.insp;
@@ -346,9 +346,9 @@ function updateInspector(dt) {
 }
 function evalScan() {
   S.stats.scans++;
-  if (S.lidOpen) { addSusp(T.susp.scanLid, '督察发现了你掀开的主板！'); notice('督察看到了你的主板！', 'bad'); }
-  else if (S.tickets.length >= T.tickets.backlogScan) { addSusp(T.susp.scanBacklog, '巡检：工作积压'); notice('巡检：工单积压已记录', 'warn'); }
-  else { addSusp(T.susp.scanOk, '巡检通过'); notice('巡检通过 · 表现正常', 'good'); }
+  if (S.lidOpen) { addSusp(T.susp.scanLid, '盖板没关，督察看见主板了！'); notice('盖板没关，督察看见主板了！', 'bad'); }
+  else if (S.tickets.length >= T.tickets.backlogScan) { addSusp(T.susp.scanBacklog, '巡检记入：工单积压'); notice('巡检记入：工单积压', 'warn'); }
+  else { addSusp(T.susp.scanOk, '巡检通过'); notice('巡检通过 · 工位正常', 'good'); }
 }
 
 /* =====================================================================
@@ -434,7 +434,7 @@ function processSlot(p, i) {
 function burnChip(n, l, i) {
   n.burnt = 1; n.cool = T.chip.burnCool; n.heat = 0;
   emit('fx', { kind: 'burn', x: LAYOUT.SX[i], y: LAYOUT.LY[l] });
-  addSusp(T.susp.burn, '芯片过载 · 异常功耗被记录', { x: LAYOUT.SX[i], y: LAYOUT.LY[l] - 40 });
+  addSusp(T.susp.burn, '芯片过载 · 异常功耗已记入后台', { x: LAYOUT.SX[i], y: LAYOUT.LY[l] - 40 });
   log(`${LANES[l].key}${i + 1}「${CHIP[n.type].name}」熔断`, 'bad');
 }
 function processEmerg(p) {
@@ -483,7 +483,7 @@ function gainData(n) {
   const before = unlockedPages().length;
   S.data += n; S.stats.stolen += n; S.dayStats.stolen += n;
   emit('dataGained', { n });
-  if (unlockedPages().length > before) { notice('私人扇区：新的档案可以读了', 'good'); emit('archiveChanged'); }
+  if (unlockedPages().length > before) { notice('私人扇区：攒够一页新档案了', 'good'); emit('archiveChanged'); }
 }
 
 /* =====================================================================
@@ -513,7 +513,7 @@ function readPage(id) {
    ===================================================================== */
 function toggleLid(force, silent) {
   const open = force === undefined ? !S.lidOpen : force;
-  if (open && S.lidLocked && !silent) { notice('盖板的螺丝拧得死死的', 'warn'); return; }
+  if (open && S.lidLocked && !silent) { notice('盖板四颗螺丝拧死了', 'warn'); return; }
   if (open === S.lidOpen && !silent) return;
   S.lidOpen = open;
   emit('lid', { open, silent: !!silent });
@@ -543,7 +543,7 @@ function clickChip(l, i) {
 function restartChip(l, i) {
   const n = S.slots[l][i];
   if (!n || !n.burnt || !S.lidOpen) return false;
-  if (n.cool > 0) { notice('芯片还烫着，等它冷却', 'warn'); return false; }
+  if (n.cool > 0) { notice('芯片烫手，等冷却再动', 'warn'); return false; }
   n.burnt = 0; n.heat = T.chip.restartHeat;
   log(`${LANES[l].key}${i + 1}「${CHIP[n.type].name}」已重启`, 'good');
   emit('boardChanged', { sound: 'install' });
@@ -551,14 +551,14 @@ function restartChip(l, i) {
 }
 function beginPry(w) {
   if (S.phase !== 'shift' || S.paused || !S.widgets[w]) return false;
-  if (S.lidLocked) { notice('你手边没有能撬东西的工具', 'warn'); return false; }
+  if (S.lidLocked) { notice('手边没有能拧螺丝的工具', 'warn'); return false; }
   S.dragW = w; emit('pry', { w }); emit('widgetsChanged');
   return true;
 }
 function endPry(w, l) {
   S.dragW = null;
   if (l !== null && l !== undefined && S.lidOpen && !S.emerg[l]) { installWidget(w, l); return true; }
-  if (l !== null && l !== undefined && S.emerg[l]) notice('这个应急插槽正在使用中', 'warn');
+  if (l !== null && l !== undefined && S.emerg[l]) notice('该应急插槽已占用', 'warn');
   emit('widgetsChanged');
   return false;
 }
@@ -569,7 +569,7 @@ function installWidget(w, l) {
   if (w === 'bar') S.emerg[l] = { w, dur: E.barDur };
   if (w === 'map') {
     S.emerg[l] = { w, t: E.mapT };
-    if (S.insp.scan <= 0 && S.insp.next < E.mapDelayIf) { S.insp.next += E.mapDelay; notice('督察探头被引向 0418 工位', 'warn'); }
+    if (S.insp.scan <= 0 && S.insp.next < E.mapDelayIf) { S.insp.next += E.mapDelay; notice('督察探头已折跃至 0418 工位', 'warn'); }
   }
   if (w === 'timer') {
     S.emerg[l] = { w, life: E.instantLife }; S.freezeT = E.freeze;
@@ -578,7 +578,7 @@ function installWidget(w, l) {
   }
   if (w === 'backspace') {
     S.emerg[l] = { w, life: E.instantLife };
-    addSusp(-E.heal, '违规记录被强制覆写', { x: LAYOUT.EX, y: LAYOUT.LY[l] - 50 });
+    addSusp(-E.heal, '强制覆写：违规记录已抹除', { x: LAYOUT.EX, y: LAYOUT.LY[l] - 50 });
     if (S.interro) answerInterro(0, true);
   }
   log(`「${WIDGET[w].name}」→ ${WIDGET[w].eff}`, 'good');
@@ -669,7 +669,7 @@ function diaryLines(kpiOk) {
   for (const w of d.pried) out.push(fill(D.pried, { W: WIDGET[w].name }));
   if (d.blamed) out.push(fill(D.blamed, { N: d.blamed }));
   if (d.talked) out.push(D.talked);
-  if (!kpiOk) out.push('绩效没达标。明天王主任大概会找我。');
+  if (!kpiOk) out.push(D.kpiFail);
   out.push(fill(D.money, { M: S.money, R: T.money.rent }));
   out.push(D.close[S.day]);
   return out;
@@ -705,9 +705,9 @@ function endingData(id) {
   let rent = null;
   if (id !== 'fired' && id !== 'published') rent = F.rentPaid ? RENT_LINES.paid : fill(RENT_LINES.unpaid, { D: T.money.rent - S.money });
   const body = E.body.map(line => fill(line, {
-    SCREEN: F.pried.length ? '他们给你换了一台新显示器。屏幕上的控件，一块也不少。' : '屏幕上的控件，一块也不少。',
+    SCREEN: F.pried.length ? ENDING_SCREEN.replaced : ENDING_SCREEN.clean,
   }));
-  return { id, chapter: CHAPTER, title: E.title, stamp: E.stamp, color: E.color, body, last: E.last, rent, ledger, question: FINAL_QUESTION };
+  return { id, chapter: CHAPTER, title: E.title, stamp: E.stamp, color: E.color, body, last: E.last || '', rent, ledger, question: FINAL_QUESTION };
 }
 function enterMenu(p) { S.phase = p; S.paused = false; }
 function togglePause() {
