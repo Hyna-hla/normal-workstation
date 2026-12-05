@@ -226,7 +226,7 @@ function openChat(m) {
 }
 function triggerChat() {
   const removed = Object.values(S.widgets).some(v => !v);
-  let pool = MSGS.filter(m => (!m.removed || removed) && !S.usedMsg.includes(m.q));
+  let pool = MSGS.filter(m => (!m.removed || removed) && (!m.needZhou || !S.flags.zhouGone) && !S.usedMsg.includes(m.q));
   if (removed && Math.random() < T.chat.removedMsgP) { const p2 = pool.filter(m => m.removed); if (p2.length) pool = p2; }
   if (!pool.length) { S.usedMsg = []; pool = MSGS.filter(m => !m.removed); }
   const m = pick(pool); S.usedMsg.push(m.q);
