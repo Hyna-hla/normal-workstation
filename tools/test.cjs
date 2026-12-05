@@ -212,22 +212,48 @@ function assert(cond, msg) {
     for (let i = 0; i < 3; i++) spawnPk(2, 'A', LAYOUT.EX - 5);
     for (let k = 0; k < 20; k++) update(0.05);
     const framedBlamed = S.flags.blamed;
-    // 验证 zhouGone 时空岗回流 B 线
-    const beforeBounce = S.q[1].length;
+    // 验证 zhouGone 时把 wg-map 直接插在 B 线（1 号线）：首次回流带 bounced 标记，再次经过 B 线应急槽直接穿透进审计口不循环
     S.flags.zhouGone = true;
-    spawnPk(2, 'A', LAYOUT.EX - 5);
-    for (let k = 0; k < 35; k++) update(0.05); // > 1.2s 回流
-    const bounced = S.q[1].length > beforeBounce || S.packets.some(p => p.lane === 1 && p.type === 'A');
+    S.widgets.map = true;
+    S.emerg = [null, null, null];
+    installWidget('map', 1);
+    S.packets = []; S.q = [[], [], []];
+    const auBefore = S.au.A;
+    spawnPk(1, 'A', LAYOUT.EX - 5);
+    for (let k = 0; k < 35; k++) update(0.05); // > 1.2s 回流至 B 线
+    const bouncedPk = S.packets.find(p => p.lane === 1 && p.type === 'A') || S.q[1].find(p => p.type === 'A');
+    const bounced = Boolean(bouncedPk && bouncedPk.meta && bouncedPk.meta.bounced);
+    // 继续推进让回流包完整穿过 B 线 wg-map 抵达审计口，确认不会被再次弹回
+    for (let k = 0; k < 180; k++) update(0.05);
+    const penetrated = S.au.A === auBefore + 1 && !S.packets.some(p => p.lane === 1 && p.type === 'A');
     const afterBounceBlamed = S.flags.blamed;
+    // 验证拆掉退格键时多字真话失言触发「真话未撤回（已无退格键）」且 SLIPS 语境对齐，单字错别字触发「发出错别字（已无退格键）」
+    let slipReasons = [];
+    const slipFn = e => { if (e.reason) slipReasons.push(e.reason); };
+    on('susp', slipFn);
+    const oldTypoP = T.chat.typoP; T.chat.typoP = 1;
+    S.widgets.backspace = false; S.susp = 10; S.chat.active = null; S.chat.typing = null; S.chat.recallLock = false;
+    openChat(MSGS[8]); // 「月底处里评模范员工，你想报个名吗？」 -> 「全听您安排」 -> 「给发奖金吗」
+    answerChat(S.chat.active.opts.findIndex(o => o[1]));
+    const slipFinal = S.chat.typing ? S.chat.typing.final : '';
+    for (let k = 0; k < 80; k++) update(0.05);
+    // 再验证单字错字分支（无 SLIPS 命中或单字替换 len === 1）
+    S.chat.active = null; S.chat.typing = null;
+    openChat({ q: '单字测试', o: [['收到，正在背守则。', 1], ['略', 0], ['略2', 0]] });
+    answerChat(S.chat.active.opts.findIndex(o => o[1]));
+    for (let k = 0; k < 80; k++) update(0.05);
+    T.chat.typoP = oldTypoP;
+    BUS.susp = BUS.susp.filter(fn => fn !== slipFn);
     // 恢复 zhouGone=false（模拟第四天刚甩满 3 次尚未跨天），直接进考核日验证 promotedBlind
     S.flags.zhouGone = false;
     S.time = S.shiftLen - 0.05; update(0.1);
-    return { unreadOpts, readOpts, framedBlamed, bounced, afterBounceBlamed, speech: EXAM.speechGone, examPhase: S.phase };
+    return { unreadOpts, readOpts, framedBlamed, bounced, penetrated, afterBounceBlamed, slipFinal, slipReasons, speech: EXAM.speechGone, examPhase: S.phase };
   });
   await wait(800); await shot('15_exam');
   assert(!examCheck.unreadOpts.includes('publish'), 'unread a7 must NOT unlock publish: ' + examCheck.unreadOpts);
   assert(examCheck.readOpts.includes('publish'), 'read a7 MUST unlock publish: ' + examCheck.readOpts);
-  assert(examCheck.framedBlamed === 3 && examCheck.bounced && examCheck.afterBounceBlamed === 3, 'map blame/bounce check failed: ' + JSON.stringify(examCheck));
+  assert(examCheck.framedBlamed === 3 && examCheck.bounced && examCheck.penetrated && examCheck.afterBounceBlamed === 3, 'map blame/bounce/penetrate check failed: ' + JSON.stringify(examCheck));
+  assert(examCheck.slipFinal.includes('给发奖金吗') && examCheck.slipReasons.includes('真话未撤回（已无退格键）') && examCheck.slipReasons.includes('发出错别字（已无退格键）'), 'slip alignment/reason check failed: ' + JSON.stringify(examCheck));
   const examOpts = await ev(() => [...document.querySelectorAll('.topt')].map(b => b.dataset.id));
   assert(!examOpts.includes('report') && examOpts.includes('publish') && examOpts.includes('self'), 'day4 framed exam opts mismatch: ' + examOpts);
   await page.click('.topt[data-id="self"]'); await wait(900);

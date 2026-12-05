@@ -336,7 +336,7 @@ function finishChat(tp) {
   const ok = o[1] && !ty;
   later(T.chat.replyDelay, () => {
     if (ok) { bossSay(pick(BOSS_OK)); addSusp(T.susp.chatOk, '主管满意'); }
-    else if (o[1] && ty) { bossSay(BOSS_TYPO); addSusp(T.susp.chatTypo, '发出错别字（已无退格键）'); }
+    else if (o[1] && ty) { bossSay(BOSS_TYPO); addSusp(T.susp.chatTypo, ty.len > 1 ? '真话未撤回（已无退格键）' : '发出错别字（已无退格键）'); }
     else { bossSay(pick(BOSS_BAD)); addSusp(T.susp.chatWrong, '回复违反沟通规范'); }
     if (c.queue.length && !c.active && !c.recallLock) openChat(c.queue.shift());
   });
@@ -531,11 +531,11 @@ function processEmerg(p) {
     emit('fx', { kind: 'bar', x: EX, y: LY[p.lane] });
     if (e.dur <= 0) burnEmerg(p.lane);
   }
-  if (e.w === 'map' && (p.type === 'A' || p.type === 'Q')) {
+  if (e.w === 'map' && (p.type === 'A' || p.type === 'Q') && !(p.meta && p.meta.bounced)) {
     p.mode = 'warp';
     if (S.flags.zhouGone) {
-      // 0418 已空岗：无终端签收，包延迟回流至 B 总线
-      const backType = p.type, backMeta = p.meta;
+      // 0418 已空岗：无终端签收，包延迟回流至 B 总线（标记 bounced，穿透直奔审计口，防 B 线原地循环弹回）
+      const backType = p.type, backMeta = { ...(p.meta || {}), bounced: true };
       later(1.2, () => queuePk(1, backType, backMeta));
       log('0418 空岗无响应 · 数据包回流 B 总线', 'bad');
       return;
