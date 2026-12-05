@@ -24,7 +24,7 @@ const log = (text, cls) => emit('log', { text, cls });
 
 /* ---------- 状态 ---------- */
 const S = { phase: 'title' };
-const SAVE_VERSION = 'nw-0.4';
+const SAVE_VERSION = 'nw-0.5';
 const curDay = () => DAYS[(S.day || 1) - 1];
 const lv = () => curDay().level;
 
@@ -34,9 +34,14 @@ function newRun() {
     widgets: { bar: true, timer: true, backspace: true, map: true }, dragW: null, emerg: [null, null, null],
     inv: { ...T.startInv },
     slots: [[null, null, null, null], [null, null, null, null], [null, null, null, null]],
-    stats: { tickets: 0, wrong: 0, stolen: 0, pried: 0, scans: 0 },
+    stats: { tickets: 0, wrong: 0, stolen: 0, pried: 0, scans: 0, washed: 0 },
     hintsDone: {}, usedMsg: [], interroN: 0, pid: 0,
-    flags: { xu: {}, zhouHelped: null, blamed: 0, reported: false, zhouGone: false, talks: 0, read: {}, pried: [], monitored: null, warnedXu: false, warnedZhou: false, zhouAlarmSlip: false, moleMet: false },
+    flags: {
+      xu: {}, zhouHelped: null, blamed: 0, reported: false, zhouGone: false, zhouGoneAnnounced: false,
+      talks: 0, read: {}, pried: [], monitored: null,
+      warnedXu: false, warnedZhou: false, zhouAlarmSlip: false, moleMet: false,
+      kpiFails: 0, prevKpiFail: false,
+    },
   });
 }
 const newChip = type => ({ type, heat: 0, burnt: 0, cool: 0, flash: 0 });
@@ -45,21 +50,31 @@ function startDay(n) {
   S.day = n;
   const D = curDay(), L = D.level;
   if (n >= 2 && (S.flags.reported || S.flags.blamed >= T.story.blameRemoveAt)) S.flags.zhouGone = true;
+  const quota = Math.round(T.kpiQuota[L] * (S.flags.zhouGone ? T.story.zhouGoneKpiMult : 1) / 10) * 10;
   Object.assign(S, {
     phase: 'shift', paused: false, time: 0, shiftLen: T.dayLen,
-    kpi: 0, kpiQuota: T.kpiQuota[L],
+    kpi: 0, kpiQuota: quota,
     packets: [], timers: [], q: [[], [], []], tickets: [], ticketT: T.tickets.first, stamping: false,
     emerg: [null, null, null], freezeT: 0, lidOpen: false, lidLocked: !!D.lidLocked, dragW: null,
     spawnT: [T.spawn.initial[0], T.spawn.initial[1], T.spawn.laneCFirst[L]],
     au: { R: 0, D: 0, A: 0, Q: 0 }, beatT: 0, banner: null, bannerReq: null,
-    chat: { active: null, log: [], next: T.chat.first[L], typing: null, queue: [] },
+    chat: { active: null, log: [], next: T.chat.first[L], typing: null, queue: [], recallLock: false },
     interro: null,
-    insp: { interval: T.insp.base - L * T.insp.perLevel, next: T.insp.first[L], scan: 0, ev: false, lastBeep: 0 },
+    insp: {
+      interval: T.insp.base - L * T.insp.perLevel, next: T.insp.first[L],
+      scan: 0, ev: false, lastBeep: 0, emiPlayed: false, emiStep2: false, knockPlayed: false,
+    },
     surge: { next: D.surgeFirst === null ? Infinity : D.surgeFirst, active: 0, warned: false, aT: 0, qT: 0 },
     events: D.events.map(e => ({ ...e, fired: false })),
-    dayStats: { tickets: 0, wrong: 0, stolen: 0, read: [], pried: [], blamed: 0, talked: false, xu: null, zhou: null },
+    dayStats: {
+      tickets: 0, wrong: 0, stolen: 0, washed: 0, fines: 0,
+      read: [], pried: [], monitoredToday: null, blamed: 0, talked: false,
+      xu: null, zhou: null, kpiOk: false, basePay: 0, bonus: 0, molePay: 0, meal: 0,
+    },
   });
-  if (S.flags.zhouGone && n >= 2 && !S.flags.zhouGoneAnnounced) { S.flags.zhouGoneAnnounced = true; S.events.push({ t: 10, type: 'bossSay', id: 'zhou_gone', fired: false }); }
+  // 注意：不在 emit('shiftStart') 存档之前修改跨天 flag，改为在事件实际触发时置位，保证读档重玩当天一致
+  if (S.flags.prevKpiFail && n >= 2) S.events.push({ t: 8, type: 'bossSay', id: 'kpi_warn', fired: false });
+  if (S.flags.zhouGone && n >= 2 && !S.flags.zhouGoneAnnounced) S.events.push({ t: 10, type: 'bossSay', id: 'zhou_gone', markFlag: 'zhouGoneAnnounced', fired: false });
   S.slots.forEach(Lr => Lr.forEach(c => { if (c) { c.heat = 0; c.burnt = 0; c.cool = 0; c.flash = 0; } }));
   for (let i = 0; i < T.tickets.startCount; i++) S.tickets.push(genTicket());
   emit('shiftStart', { n });
@@ -109,25 +124,39 @@ function fireEvent(e) {
   const gone = S.flags.zhouGone;
   switch (e.type) {
     case 'bossAsk': queueBossAsk(BOSS_STORY[e.id]); break;
-    case 'bossSay': bossSay(BOSS_STORY[e.id]); emit('chatPing'); break;
+    case 'bossSay':
+      if (e.markFlag) S.flags[e.markFlag] = true;
+      bossSay(BOSS_STORY[e.id]); emit('chatPing');
+      break;
     case 'bossRecall': {
+      // 若当前正在进行其他对话或打字，顺延等待，避免消息并发冲掉撤回悬念
+      if (S.chat.active || S.chat.typing || S.chat.recallLock) { later(1.5, () => fireEvent(e)); break; }
       const m = BOSS_STORY[e.id], entry = { w: 'boss', t: m.wrong };
+      S.chat.recallLock = true;
+      S.chat.next = Math.max(S.chat.next, T.chat.recallAsk + T.chat.window + 10);
       S.chat.log.push(entry); emit('chatChanged'); emit('chatPing');
       if (S.lidOpen) notice('王主任发来一条消息', 'warn');
       later(T.chat.recallAfter, () => { entry.w = 'sys'; entry.t = '王主任撤回了一条消息'; emit('chatChanged'); });
-      later(T.chat.recallAsk, () => queueBossAsk(m));
+      later(T.chat.recallAsk, () => { S.chat.recallLock = false; queueBossAsk(m); });
       break;
     }
     case 'zhou': if (!gone) zhouSlip(e.id); break;
-    case 'zhouIfBlamed': if (!gone && S.dayStats.blamed > 0) zhouSlip(e.id); break;
     case 'zhouTicket': if (!gone) insertTicket(makeSpecial(ZHOU_TICKET, 'zhou')); break;
     case 'xu': {
       let id = e.id;
-      if (id === 'xu4') id = Object.values(S.flags.xu).includes('approve') ? 'xu4_helped' : 'xu4_alone';
+      if (id === 'xu2') id = S.flags.xu[1] === 'approve' ? 'xu2_after_ok' : 'xu2';
+      if (id === 'xu4') {
+        if (S.flags.xu[3] === 'approve') id = 'xu4_helped_visit';
+        else if (S.flags.xu[1] === 'approve' || S.flags.xu[2] === 'approve') id = 'xu4_helped_arch';
+        else id = 'xu4_alone';
+      }
       insertTicket(makeSpecial(XU_TICKETS[id], 'xu'));
       break;
     }
-    case 'mole': S.flags.moleMet = true; emit('hint', { id: e.id, html: MOLE[e.id], mole: true }); break;
+    case 'mole':
+      S.flags.moleMet = true;
+      emit('hint', { id: e.id, html: fill(MOLE[e.id], { PRICE: T.money.perFragment }), mole: true });
+      break;
     case 'unlockLid': S.lidLocked = false; notice('盖板螺丝能拧开了', 'good'); emit('lidUnlocked'); break;
     case 'give': for (const k in e.chips) S.inv[k] += e.chips[k]; emit('boardChanged', {}); log('抽屉里多了芯片', 'good'); break;
   }
@@ -160,8 +189,10 @@ function genTicket() {
 }
 const dayNum = () => +curDay().date.slice(3);
 function makeSpecial(src, special) {
-  return { no: `${ri(1000, 9999)}`, name: src.name, sign: src.name, dept: src.dept, reason: src.reason, seal: curDay().seal,
-    exp: dayNum() + src.expDelta, auth: src.auth, rot: ri(-12, 12), att: src.att, note: src.note, special };
+  return {
+    no: `${ri(1000, 9999)}`, name: src.name, sign: src.name, dept: src.dept, reason: src.reason, seal: curDay().seal,
+    exp: dayNum() + src.expDelta, auth: src.auth, rot: ri(-12, 12), att: src.att, note: src.note, special,
+  };
 }
 function insertTicket(t) {
   const at = S.tickets.length ? 1 : 0;
@@ -177,6 +208,11 @@ function violations(t) {
   if (D.rules.includes('dept') && t.dept === '第七科') v.push('第七科已撤销');
   return v;
 }
+function chargeFine(reason) {
+  S.money -= T.money.wrongFine;
+  S.dayStats.fines += T.money.wrongFine;
+  emit('moneyChanged', { delta: -T.money.wrongFine, reason: reason || '审单差错扣款' });
+}
 function decide(approve) {
   if (S.phase !== 'shift' || S.paused) return false;
   if (S.lidOpen) { notice('合上盖板才能审单（空格）', 'warn'); return false; }
@@ -189,15 +225,21 @@ function decide(approve) {
   if (correct) {
     addKpi(T.kpi.ticket, approve ? '合规批准' : '准确驳回：' + v[0]);
     if (approve) { queuePk(0, 'R'); if (t.att.includes('机密') || Math.random() < T.tickets.dataAttachP) queuePk(0, 'D'); }
-  } else {
+  } else if (S.lidLocked) {
+    // 盖板未解锁阶段：当场结算差错、扣款与怀疑，避免锁盖板时无代价乱盖章
     S.stats.wrong++; S.dayStats.wrong++;
+    chargeFine('审单差错扣款');
     addSusp(T.susp.wrongTicket, approve ? `漏审误批：${v[0]}` : '误驳合规工单');
-    queuePk(2, 'A');
+    if (t.special === 'xu' && approve && !S.flags.warnedXu) {
+      S.flags.warnedXu = true; later(T.story.xuWarnDelay, () => { bossSay(BOSS_STORY.xu_warn); emit('chatPing'); });
+    }
+  } else {
+    // 盖板已解锁：向 C 总线压入实名警报包，允许在底层靠改写/高阻负载/折跃垫销赃免罚
+    const reason = approve ? `违规放行：${v[0]}` : '误驳合规工单';
+    queuePk(2, 'A', { kind: 'ticket', special: t.special || null, approve, reason });
+    log('审批校验异常 · 告警包已压入 C 总线', 'warn');
   }
-  if (t.special === 'xu') {
-    S.flags.xu[S.day] = approve ? 'approve' : 'reject'; S.dayStats.xu = S.flags.xu[S.day];
-    if (approve && v.length && !S.flags.warnedXu) { S.flags.warnedXu = true; later(T.story.xuWarnDelay, () => { bossSay(BOSS_STORY.xu_warn); emit('chatPing'); }); }
-  }
+  if (t.special === 'xu') { S.flags.xu[S.day] = approve ? 'approve' : 'reject'; S.dayStats.xu = S.flags.xu[S.day]; }
   if (t.special === 'zhou') {
     S.flags.zhouHelped = approve; S.dayStats.zhou = approve;
     later(T.story.zhouReplyDelay, () => zhouSlip(approve ? 'd2_thanks' : 'd2_hurt'));
@@ -205,7 +247,8 @@ function decide(approve) {
   return true;
 }
 function updateTickets(dt) {
-  S.ticketT -= dt * (S.widgets.map ? 1 : T.tickets.mapMult);
+  const mult = (S.widgets.map ? 1 : T.tickets.mapMult) * (S.flags.zhouGone ? T.story.zhouGoneTicketMult : 1);
+  S.ticketT -= dt * mult;
   if (S.ticketT > 0) return;
   S.ticketT = T.tickets.interval[lv()] * between(T.tickets.jitter);
   if (S.tickets.length >= T.tickets.max) { addSusp(T.susp.overflow, '工单积压超限'); return; }
@@ -215,7 +258,7 @@ function updateTickets(dt) {
 }
 
 /* =====================================================================
-   表层：主管私聊（打字过程按游戏时间推进）
+   表层：主管私聊（打字过程按游戏时间推进；退格键失言吞回机制）
    ===================================================================== */
 function bossSay(t) { S.chat.log.push({ w: 'boss', t }); emit('chatChanged'); }
 function queueBossAsk(m) { if (S.chat.active || S.chat.typing) S.chat.queue.push(m); else openChat(m); }
@@ -228,14 +271,22 @@ function triggerChat() {
   const removed = Object.values(S.widgets).some(v => !v);
   let pool = MSGS.filter(m => (!m.removed || removed) && (!m.needZhou || !S.flags.zhouGone) && !S.usedMsg.includes(m.q));
   if (removed && Math.random() < T.chat.removedMsgP) { const p2 = pool.filter(m => m.removed); if (p2.length) pool = p2; }
-  if (!pool.length) { S.usedMsg = []; pool = MSGS.filter(m => !m.removed); }
+  if (!pool.length) { S.usedMsg = []; pool = MSGS.filter(m => !m.removed && (!m.needZhou || !S.flags.zhouGone)); }
   const m = pick(pool); S.usedMsg.push(m.q);
   openChat(m);
 }
+function findSlip(s) {
+  for (const item of SLIPS) {
+    const idx = s.indexOf(item.find);
+    if (idx !== -1) return { idx, find: item.find, slip: item.slip };
+  }
+  return null;
+}
 function makeTypo(s) {
-  if (s.includes('您')) { const i = s.indexOf('您'); return { txt: s.slice(0, i) + '你' + s.slice(i + 1), idx: i }; }
+  const sl = findSlip(s);
+  if (sl) return { txt: s.slice(0, sl.idx) + sl.slip + s.slice(sl.idx + sl.find.length), idx: sl.idx, len: sl.slip.length };
   const i = ri(2, s.length - 3);
-  return { txt: s.slice(0, i) + pick([...TYPO_JUNK]) + s.slice(i + 1), idx: i };
+  return { txt: s.slice(0, i) + pick([...TYPO_JUNK]) + s.slice(i + 1), idx: i, len: 1 };
 }
 function answerChat(i) {
   const c = S.chat;
@@ -247,10 +298,20 @@ function answerChat(i) {
   const final = ty ? ty.txt : o[0];
   const steps = [];
   if (hasBk && willTypo) {
-    const k = ri(2, o[0].length - 3);
-    for (let j = 0; j < k; j++) steps.push(['add', o[0][j]]);
-    steps.push(['add', pick([...TYPO_JUNK])], ['wait'], ['bk'], ['wait']);
-    for (let j = k; j < o[0].length; j++) steps.push(['add', o[0][j]]);
+    const sl = findSlip(o[0]);
+    if (sl) {
+      for (let j = 0; j < sl.idx; j++) steps.push(['add', o[0][j]]);
+      for (const ch of sl.slip) steps.push(['add', ch]);
+      steps.push(['wait']);
+      for (let j = 0; j < sl.slip.length; j++) steps.push(['bk']);
+      steps.push(['wait']);
+      for (let j = sl.idx; j < o[0].length; j++) steps.push(['add', o[0][j]]);
+    } else {
+      const k = ri(2, o[0].length - 3);
+      for (let j = 0; j < k; j++) steps.push(['add', o[0][j]]);
+      steps.push(['add', pick([...TYPO_JUNK])], ['wait'], ['bk'], ['wait']);
+      for (let j = k; j < o[0].length; j++) steps.push(['add', o[0][j]]);
+    }
   } else for (const ch of final) steps.push(['add', ch]);
   c.typing = { o, final, ty, steps, text: '', t: 0 };
   emit('chatChanged');
@@ -269,7 +330,7 @@ function stepTyping(dt) {
 }
 function finishChat(tp) {
   const c = S.chat, { o, final, ty } = tp;
-  c.log.push({ w: 'me', t: final, typo: ty ? ty.idx : -1 });
+  c.log.push({ w: 'me', t: final, typo: ty ? { idx: ty.idx, len: ty.len } : null });
   c.active = null; c.typing = null; c.next = between(T.chat.interval) - lv() * T.chat.perLevel;
   emit('chatTyping', { text: '' }); emit('chatChanged');
   const ok = o[1] && !ty;
@@ -277,12 +338,13 @@ function finishChat(tp) {
     if (ok) { bossSay(pick(BOSS_OK)); addSusp(T.susp.chatOk, '主管满意'); }
     else if (o[1] && ty) { bossSay(BOSS_TYPO); addSusp(T.susp.chatTypo, '发出错别字（已无退格键）'); }
     else { bossSay(pick(BOSS_BAD)); addSusp(T.susp.chatWrong, '回复违反沟通规范'); }
-    if (c.queue.length && !c.active) openChat(c.queue.shift());
+    if (c.queue.length && !c.active && !c.recallLock) openChat(c.queue.shift());
   });
 }
 function updateChat(dt) {
   const c = S.chat;
   if (c.typing) { stepTyping(dt); return; }
+  if (c.recallLock) return;
   if (!c.active) { c.next -= dt; if (c.next <= 0) { if (c.queue.length) openChat(c.queue.shift()); else triggerChat(); } return; }
   c.active.t -= dt;
   if (c.active.t <= 0) {
@@ -294,7 +356,7 @@ function updateChat(dt) {
 }
 
 /* =====================================================================
-   表层：督察质询 / 巡检
+   表层：督察质询 / 巡检（含拆控件后的感官代偿信号）
    ===================================================================== */
 function genQuestion() {
   const D = curDay();
@@ -334,14 +396,24 @@ function updateInspector(dt) {
   if (I.scan > 0) {
     I.scan -= dt;
     if (!I.ev && C.scanDur - I.scan >= C.evalAt) { I.ev = true; evalScan(); }
-    if (I.scan <= 0) { I.interval = between(C.next) - lv() * C.perLevel; I.next = I.interval; emit('scanEnd'); }
+    if (I.scan <= 0) {
+      I.interval = between(C.next) - lv() * C.perLevel; I.next = I.interval;
+      I.emiPlayed = false; I.emiStep2 = false; I.knockPlayed = false;
+      emit('scanEnd');
+    }
     return;
   }
   I.next -= dt;
   const sec = Math.ceil(I.next);
   if (S.widgets.timer && I.next <= C.beepFrom && sec !== I.lastBeep && sec > 0) { I.lastBeep = sec; emit('inspBeep'); }
+  if (!S.widgets.timer && I.next <= C.emiAt && !I.emiPlayed) { I.emiPlayed = true; emit('inspNear', { stage: 1 }); }
+  if (!S.widgets.timer && I.next <= C.emiAt * 0.5 && !I.emiStep2) { I.emiStep2 = true; emit('inspNear', { stage: 2 }); }
+  if (!S.widgets.map && I.next <= C.knockAt && !I.knockPlayed) { I.knockPlayed = true; emit('mapSense', { zhou: !S.flags.zhouGone }); }
   const warnT = S.widgets.timer ? C.warnTimer : C.warnBlind;
-  if (S.lidOpen && I.next <= warnT) wantBanner(`▲ 督察巡检 ${Math.max(0, I.next).toFixed(1)}s · 合上盖板！`, 'red', 3);
+  if (S.lidOpen && I.next <= warnT) {
+    const text = S.widgets.timer ? `▲ 督察巡检 ${Math.max(0, I.next).toFixed(1)}s · 合上盖板！` : '▲ 走廊脚步逼近 · 立刻合上盖板！';
+    wantBanner(text, 'red', 3);
+  }
   if (I.next <= 0) { I.scan = C.scanDur; I.ev = false; emit('scanStart'); }
 }
 function evalScan() {
@@ -352,7 +424,7 @@ function evalScan() {
 }
 
 /* =====================================================================
-   底层：数据洪峰 / 数据包
+   底层：数据洪峰 / 数据包（支持 meta 元数据与实名警报包销赃）
    ===================================================================== */
 function updateSurge(dt) {
   const s = S.surge, C = T.surge;
@@ -369,10 +441,13 @@ function updateSurge(dt) {
   if (s.warned && s.next > 0) wantBanner(`▲ 总线洪峰 ${s.next.toFixed(1)}s`, '', 2);
   if (s.next <= 0) { s.active = C.dur; s.warned = false; s.aT = 0; s.qT = C.queryStart; log('数据洪峰涌入总线', 'warn'); }
 }
-function queuePk(l, type) { if (S.lidLocked && (type === 'A' || type === 'Q')) return; S.q[l].push(type); }
+function queuePk(l, type, meta) {
+  if (S.lidLocked && !meta && (type === 'A' || type === 'Q')) return;
+  S.q[l].push({ type, meta: meta || null });
+}
 function laneClear(l) { return !S.packets.some(p => p.lane === l && p.mode === 'lane' && p.x < LAYOUT.INX + T.spawn.gap); }
-function spawnPk(l, type, x) {
-  const p = { id: ++S.pid, lane: l, type, x: x ?? LAYOUT.INX, y: LAYOUT.LY[l], mode: 'lane', done: 0, signed: false, t: 0 };
+function spawnPk(l, type, x, meta) {
+  const p = { id: ++S.pid, lane: l, type, x: x ?? LAYOUT.INX, y: LAYOUT.LY[l], mode: 'lane', done: 0, signed: false, t: 0, meta: meta || null };
   S.packets.push(p); return p;
 }
 function updateSpawns(dt) {
@@ -388,7 +463,10 @@ function updateSpawns(dt) {
       }
       if (l === 2) { S.spawnT[2] = between(P.C.interval); queuePk(2, (!early && Math.random() < P.C.queryP) ? 'Q' : 'A'); }
     }
-    if (S.q[l].length && laneClear(l)) spawnPk(l, S.q[l].shift());
+    if (S.q[l].length && laneClear(l)) {
+      const item = S.q[l].shift();
+      spawnPk(l, item.type, undefined, item.meta);
+    }
   }
 }
 function updatePackets(dt) {
@@ -416,6 +494,12 @@ function updatePackets(dt) {
   }
   S.packets = S.packets.filter(p => p.mode !== 'dead');
 }
+function washTicketAlert(p) {
+  if (p.meta && p.meta.kind === 'ticket') {
+    p.meta = null; S.stats.washed++; S.dayStats.washed++;
+    log('C 线已抹平审批异常记录', 'good');
+  }
+}
 function processSlot(p, i) {
   const n = S.slots[p.lane][i]; if (!n || n.burnt > 0) return;
   const { SX, LY, PRIVY, SECX } = LAYOUT;
@@ -423,8 +507,10 @@ function processSlot(p, i) {
   if (n.type === 'divert' && p.type === 'D') {
     hit = true; p.mode = 'divert'; p.path = [[SX[i], PRIVY], [SECX, PRIVY], [SECX, 126]];
     if (!p.signed && Math.random() < T.trace.p) later(T.trace.delay, () => queuePk(2, 'A'));
-  } else if (n.type === 'rewrite' && p.type === 'A') { hit = true; p.type = 'R'; emit('fx', { kind: 'rewrite', x: SX[i], y: LY[p.lane] }); }
-  else if (n.type === 'block' && p.type === 'Q') { hit = true; p.mode = 'pop'; emit('fx', { kind: 'block', x: SX[i], y: LY[p.lane] }); }
+  } else if (n.type === 'rewrite' && p.type === 'A') {
+    hit = true; washTicketAlert(p); p.type = 'R';
+    emit('fx', { kind: 'rewrite', x: SX[i], y: LY[p.lane] });
+  } else if (n.type === 'block' && p.type === 'Q') { hit = true; p.mode = 'pop'; emit('fx', { kind: 'block', x: SX[i], y: LY[p.lane] }); }
   else if (n.type === 'clone') {
     if (p.type === 'R') { hit = true; const c = spawnPk(p.lane, 'R', p.x - 26); c.done = p.done; }
     else if (p.type === 'D' && !p.signed) { hit = true; p.signed = true; }
@@ -441,17 +527,27 @@ function processEmerg(p) {
   const e = S.emerg[p.lane]; if (!e || !e.w) return;
   const { EX, LY } = LAYOUT;
   if (e.w === 'bar' && p.type === 'A') {
-    p.mode = 'pop'; e.dur--; emit('fx', { kind: 'bar', x: EX, y: LY[p.lane] });
+    washTicketAlert(p); p.mode = 'pop'; e.dur--;
+    emit('fx', { kind: 'bar', x: EX, y: LY[p.lane] });
     if (e.dur <= 0) burnEmerg(p.lane);
   }
   if (e.w === 'map' && (p.type === 'A' || p.type === 'Q')) {
-    p.mode = 'warp'; S.flags.blamed++; S.dayStats.blamed++;
+    p.mode = 'warp';
+    if (S.flags.zhouGone) {
+      // 0418 已空岗：无终端签收，包延迟回流至 B 总线
+      const backType = p.type, backMeta = p.meta;
+      later(1.2, () => queuePk(1, backType, backMeta));
+      log('0418 空岗无响应 · 数据包回流 B 总线', 'bad');
+      return;
+    }
+    if (p.meta && p.meta.kind === 'ticket') { p.meta = null; S.stats.washed++; S.dayStats.washed++; }
+    S.flags.blamed++; S.dayStats.blamed++;
     log(`「${PK[p.type].t}」包已甩锅至 0418 工位`, 'warn');
-    if (!S.flags.zhouGone && !S.flags.zhouAlarmSlip && S.flags.blamed >= T.story.blameSlipAt) {
+    if (!S.flags.zhouAlarmSlip && S.flags.blamed >= T.story.blameSlipAt) {
       S.flags.zhouAlarmSlip = true;
       later(T.story.blameSlipDelay, () => { if (!S.flags.zhouGone) zhouSlip('d3_alarm'); });
     }
-    if (!S.flags.zhouGone && !S.flags.warnedZhou) { S.flags.warnedZhou = true; later(T.story.zhouWarnDelay, () => { bossSay(BOSS_STORY.zhou_warn); emit('chatPing'); }); }
+    if (!S.flags.warnedZhou) { S.flags.warnedZhou = true; later(T.story.zhouWarnDelay, () => { bossSay(BOSS_STORY.zhou_warn); emit('chatPing'); }); }
   }
 }
 function burnEmerg(l) {
@@ -475,7 +571,20 @@ function updateChips(dt) {
 function audit(p) {
   p.mode = 'dead'; S.au[p.type]++;
   if (p.type === 'R') S.kpi += T.kpi.routine;
-  if (p.type === 'A') addSusp(T.susp.alertAudit, '警报包上报审计口', { x: 990, y: 330 });
+  if (p.type === 'A') {
+    if (p.meta && p.meta.kind === 'ticket') {
+      S.stats.wrong++; S.dayStats.wrong++;
+      chargeFine('审单差错扣款');
+      emit('ticketsChanged');
+      addSusp(T.susp.wrongTicket, p.meta.reason, { x: 990, y: 330 });
+      if (p.meta.special === 'xu' && p.meta.approve && !S.flags.warnedXu) {
+        S.flags.warnedXu = true;
+        later(T.story.xuWarnDelay, () => { bossSay(BOSS_STORY.xu_warn); emit('chatPing'); });
+      }
+    } else {
+      addSusp(T.susp.alertAudit, '警报包上报审计口', { x: 990, y: 330 });
+    }
+  }
   if (p.type === 'Q') { if (!S.interro) triggerInterro(); else addSusp(T.susp.queryBacklog, '质询积压', { x: 990, y: 330 }); }
   emit('audit', { type: p.type });
 }
@@ -492,6 +601,7 @@ function gainData(n) {
 function unlockedPages() { return ARCHIVE.filter(p => S.data >= p.at); }
 function nextPageAt() { const p = ARCHIVE.find(p => S.data < p.at); return p ? p.at : null; }
 function unreadCount() { return unlockedPages().filter(p => !S.flags.read[p.id]).length; }
+function hasUnreadKeyPage() { return ARCHIVE.some(p => p.key && S.data >= p.at && !S.flags.read[p.id]); }
 function archiveBody(id) {
   const p = ARCHIVE.find(x => x.id === id); if (!p) return '';
   const V = ARCHIVE_VARS, b = S.flags.blamed;
@@ -569,7 +679,9 @@ function installWidget(w, l) {
   if (w === 'bar') S.emerg[l] = { w, dur: E.barDur };
   if (w === 'map') {
     S.emerg[l] = { w, t: E.mapT };
-    if (S.insp.scan <= 0 && S.insp.next < E.mapDelayIf) { S.insp.next += E.mapDelay; notice('督察探头已折跃至 0418 工位', 'warn'); }
+    if (!S.flags.zhouGone && S.insp.scan <= 0 && S.insp.next < E.mapDelayIf) {
+      S.insp.next += E.mapDelay; notice('督察探头已折跃至 0418 工位', 'warn');
+    }
   }
   if (w === 'timer') {
     S.emerg[l] = { w, life: E.instantLife }; S.freezeT = E.freeze;
@@ -610,12 +722,13 @@ function updateHints() {
 }
 
 /* =====================================================================
-   约谈室：怀疑满 100 时进入。失败不重来，剧情继续。
+   约谈室：怀疑满 100 时进入。未达辞退线时回到工位继续当天剩余班次。
    ===================================================================== */
 function talkOptions() { return TALK.opts.filter(o => !o.needZhou || (!S.flags.zhouGone && !S.flags.reported)); }
 function startTalk() {
   if (S.phase !== 'shift') return;
   if (S.lidOpen) toggleLid(false, true);
+  S.chat.typing = null; emit('chatTyping', { text: '' }); emit('chatChanged');
   S.phase = 'talk'; S.dayStats.talked = true;
   emit('banner', { text: null }); S.banner = null;
   emit('talkStart', { intro: TALK.intro, q: TALK.q, opts: talkOptions() });
@@ -627,23 +740,55 @@ function answerTalk(id) {
     S.flags.talks++;
     if (id === 'admit') {
       const left = Object.keys(S.widgets).filter(w => S.widgets[w]);
-      if (left.length) { const w = pick(left); S.widgets[w] = false; S.flags.monitored = w; emit('widgetsChanged'); }
+      if (left.length) {
+        const w = pick(left);
+        S.widgets[w] = false; S.flags.monitored = w; S.dayStats.monitoredToday = w;
+        emit('widgetsChanged');
+      }
     }
   }
   S.phase = 'talkDone';
-  return { text: TALK.result[id], fired: S.flags.talks >= T.talk.fireAt };
+  return { text: TALK.result[id], fired: S.flags.talks >= T.talk.fireAt, monitored: id === 'admit' ? S.dayStats.monitoredToday : null };
+}
+function finishTalk() {
+  if (S.phase !== 'talkDone') return;
+  if (S.flags.talks >= T.talk.fireAt) { endDay(); return; }
+  S.susp = T.susp.afterTalkResume;
+  if (S.interro) closeInterro();
+  if (S.insp.scan > 0) {
+    S.insp.scan = 0; S.insp.ev = false;
+    S.insp.emiPlayed = false; S.insp.emiStep2 = false; S.insp.knockPlayed = false;
+    emit('scanEnd');
+  }
+  S.insp.next = Math.max(S.insp.next, 12);
+  S.packets = S.packets.filter(p => p.type !== 'A' && p.type !== 'Q');
+  S.q = S.q.map(q => q.filter(item => item.type !== 'A' && item.type !== 'Q'));
+  S.spawnT[2] = Math.max(S.spawnT[2], T.talk.graceDur + 1);
+  if (S.surge.active > 0) { S.surge.active = 0; S.surge.next = between(T.surge.next) - lv() * T.surge.perLevel; }
+  S.phase = 'shift';
+  emit('talkResumed', { monitored: S.dayStats.monitoredToday });
 }
 
 /* =====================================================================
-   下班 / 考核 / 结局
+   下班 / 考核 / 结局（完整打工人经济闭环与第四天绩效结算）
    ===================================================================== */
 function endDay() {
   if (S.phase === 'shift' && S.lidOpen) toggleLid(false, true);
   for (const t of S.tickets) if (t.special === 'xu' && !S.flags.xu[S.day]) { S.flags.xu[S.day] = 'miss'; S.dayStats.xu = 'miss'; }
   emit('banner', { text: null }); S.banner = null;
-  const pay = S.dayStats.stolen * T.money.perFragment;
-  S.money += pay - T.money.mealPerDay;
-  S.dayStats.pay = pay;
+
+  const kpiOk = S.kpi >= S.kpiQuota;
+  S.dayStats.kpiOk = kpiOk;
+  S.flags.kpiFails = (S.flags.kpiFails || 0) + (kpiOk ? 0 : 1);
+  S.flags.prevKpiFail = !kpiOk;
+
+  const basePay = T.money.basePay;
+  const bonus = kpiOk ? T.money.kpiBonus : 0;
+  const molePay = S.dayStats.stolen * T.money.perFragment;
+  const meal = T.money.mealPerDay;
+  S.money += basePay + bonus + molePay - meal;
+  Object.assign(S.dayStats, { basePay, bonus, molePay, meal });
+
   if (S.flags.talks >= T.talk.fireAt) { S.phase = 'end'; emit('ending', endingData('fired')); return; }
   if (S.day >= DAYS.length) {
     S.flags.rentPaid = S.money >= T.money.rent;
@@ -652,8 +797,9 @@ function endDay() {
     emit('examStart', examData());
     return;
   }
-  const kpiOk = S.kpi >= S.kpiQuota;
-  S.susp = S.dayStats.talked ? T.susp.afterTalk : S.susp * T.susp.carry + (kpiOk ? 0 : T.susp.kpiFail);
+  S.susp = S.dayStats.talked
+    ? T.susp.afterTalk + (kpiOk ? 0 : T.susp.kpiFail * 0.5)
+    : S.susp * T.susp.carry + (kpiOk ? 0 : T.susp.kpiFail);
   S.phase = 'diary';
   emit('dayEnd', { day: S.day, lines: diaryLines(kpiOk) });
 }
@@ -661,22 +807,28 @@ function nextDay() { if (S.phase === 'diary') startDay(S.day + 1); }
 function diaryLines(kpiOk) {
   const d = S.dayStats, D = DIARY, out = [D.open[S.day]];
   out.push(fill(D.tickets, { N: d.tickets, W: d.wrong }));
+  if (d.washed > 0) out.push(fill(D.washed, { N: d.washed }));
   if (d.xu === 'approve') out.push(D.xuApprove); else if (d.xu === 'reject') out.push(D.xuReject); else if (d.xu === 'miss') out.push(D.xuMiss);
   if (S.day === 1 && !S.flags.zhouGone) out.push(D.zhouPaste);
   if (d.zhou === true) out.push(D.zhouHelped); else if (d.zhou === false) out.push(D.zhouRefused);
-  out.push(d.stolen ? fill(D.steal, { F: d.stolen, M: d.pay }) : D.noSteal);
+  out.push(d.stolen ? fill(D.steal, { F: d.stolen, M: d.molePay }) : D.noSteal);
   if (d.read.length) out.push(fill(D.read, { T: d.read[d.read.length - 1] }));
   for (const w of d.pried) out.push(fill(D.pried, { W: WIDGET[w].name }));
+  if (d.monitoredToday) out.push(fill(D.monitored, { W: WIDGET[d.monitoredToday].name }));
   if (d.blamed) out.push(fill(D.blamed, { N: d.blamed }));
   if (d.talked) out.push(D.talked);
   if (!kpiOk) out.push(D.kpiFail);
+  out.push(fill(d.fines > 0 ? D.payFined : D.pay, { BASE: d.basePay, BONUS: d.bonus, FINE: d.fines, MEAL: d.meal }));
   out.push(fill(D.money, { M: S.money, R: T.money.rent }));
   out.push(D.close[S.day]);
   return out;
 }
 function examData() {
-  const F = S.flags, done = F.reported || F.zhouGone, page = id => S.data >= ARCHIVE.find(p => p.id === id).at;
-  const speech = F.reported ? EXAM.speechReported : F.zhouGone ? EXAM.speechGone : EXAM.speech;
+  const F = S.flags;
+  const zhouFramed = F.zhouGone || F.blamed >= T.story.blameRemoveAt;
+  const done = F.reported || zhouFramed;
+  const page = id => Boolean(F.read[id]);
+  const speech = F.reported ? EXAM.speechReported : zhouFramed ? EXAM.speechGone : EXAM.speech;
   const opts = EXAM.opts
     .filter(o => (!o.needZhou || !done) && (!o.needPage || page(o.needPage)))
     .map(o => ({ id: o.id, text: (done && o.doneText) ? o.doneText : o.text }));
@@ -684,10 +836,11 @@ function examData() {
 }
 function examChoose(id) {
   if (S.phase !== 'exam') return;
+  const F = S.flags, zhouFramed = F.zhouGone || F.blamed >= T.story.blameRemoveAt;
   let end;
-  if (id === 'report') { S.flags.reported = true; end = 'promoted'; }
+  if (id === 'report') { F.reported = true; end = 'promoted'; }
   else if (id === 'publish') end = 'published';
-  else end = S.flags.reported ? 'promoted' : S.flags.zhouGone ? 'promotedBlind' : 'extended';
+  else end = F.reported ? 'promoted' : zhouFramed ? 'promotedBlind' : 'extended';
   S.phase = 'end';
   emit('ending', endingData(end));
 }
@@ -705,7 +858,7 @@ function endingData(id) {
   let rent = null;
   if (id !== 'fired' && id !== 'published') rent = F.rentPaid ? RENT_LINES.paid : fill(RENT_LINES.unpaid, { D: T.money.rent - S.money });
   const body = E.body.map(line => fill(line, {
-    SCREEN: F.pried.length ? ENDING_SCREEN.replaced : ENDING_SCREEN.clean,
+    SCREEN: (F.pried.length || F.monitored) ? ENDING_SCREEN.replaced : ENDING_SCREEN.clean,
   }));
   return { id, chapter: CHAPTER, title: E.title, stamp: E.stamp, color: E.color, body, last: E.last || '', rent, ledger, question: FINAL_QUESTION };
 }
@@ -717,7 +870,7 @@ function togglePause() {
 }
 
 /* =====================================================================
-   存档：只在工作日开始时保存；读档只能回到当天开头
+   存档：只在工作日开始时保存；读档只能回到当天打卡时
    ===================================================================== */
 function snapshot() {
   return {
@@ -733,8 +886,8 @@ function restore(o) {
   newRun();
   Object.assign(S, {
     data: o.data, money: o.money, susp: o.susp, widgets: { ...o.widgets }, inv: { ...o.inv },
-    stats: { ...o.stats }, hintsDone: { ...o.hintsDone }, usedMsg: [...o.usedMsg], interroN: o.interroN,
-    flags: JSON.parse(JSON.stringify(o.flags)),
+    stats: { ...S.stats, ...o.stats }, hintsDone: { ...o.hintsDone }, usedMsg: [...o.usedMsg], interroN: o.interroN,
+    flags: { ...S.flags, ...JSON.parse(JSON.stringify(o.flags)) },
     slots: o.slots.map(L => L.map(t => t ? newChip(t) : null)),
   });
   return o.day;

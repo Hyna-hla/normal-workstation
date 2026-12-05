@@ -7,7 +7,7 @@
   --serif:"Songti SC","STSong","SimSun","Noto Serif SC",serif;
   --mono:"Consolas","Cascadia Mono","Menlo","Microsoft YaHei",monospace;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;background:#0a0b0d;overflow:hidden;user-select:none;-webkit-user-select:none}
 button{font-family:inherit;cursor:pointer}
 #viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
@@ -463,5 +463,44 @@ svg.sealico{width:14px;height:14px;vertical-align:-2px;margin:0 3px 0 2px}
 .eledger div{display:flex;justify-content:space-between;border-bottom:1px dotted #c9bfa5;padding:2px 0}
 .eledger b{font-weight:700}
 .eq{font:italic 17px var(--serif);color:#2a2824;margin:20px 0 16px}
-.ending .bigstamp{right:0;top:40px;bottom:auto}
+.ending .bigstamp{right:6px;top:10px;bottom:auto;font-size:46px}
 .diary.fast p,.diary.fast .ghostbtn,.ending.fast p,.ending.fast .erest,.ending.fast .bigstamp{animation-delay:0s!important;animation-duration:.2s!important}
+
+/* ============ v0.5：感官代偿、封存样式、任务栏防穿帮与单据化全屏层 ============ */
+#roomTint{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s;background:
+  radial-gradient(ellipse 760px 540px at 1540px 260px, rgba(255,148,62,.36), transparent 70%),
+  linear-gradient(180deg, rgba(170,96,42,.18) 0 1000px, rgba(120,60,24,.28) 1000px 100%)}
+#steam{position:absolute;left:12px;right:12px;top:-32px;height:36px;pointer-events:none;transition:opacity .6s}
+#steam span{position:absolute;bottom:2px;width:12px;height:28px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(255,248,236,.42),transparent 72%);filter:blur(2px);animation:steamup 3.2s ease-in-out infinite}
+#steam span:first-child{left:10px}
+#steam span:last-child{right:10px;animation-delay:1.5s;height:24px}
+@keyframes steamup{0%{transform:translateY(6px) scaleX(.8);opacity:0}40%{opacity:.9}100%{transform:translateY(-18px) scaleX(1.35);opacity:0}}
+#crt.emi{animation:emijit .14s steps(2) infinite}
+@keyframes emijit{0%{transform:translateX(0);filter:contrast(1.06)}50%{transform:translateX(1.6px);filter:contrast(1.16) brightness(1.05)}100%{transform:translateX(-1.2px)}}
+.tap{animation:ktap .36s ease-out}
+@keyframes ktap{20%{transform:translateX(-4px) rotate(1.8deg)}55%{transform:translateX(3px) rotate(2.8deg)}100%{transform:none}}
+#iMoney.fine{background:#8f231c;border-radius:3px}
+#iMoney.fine b{color:#ffd6cc}
+#sShift.lost{background:repeating-linear-gradient(-45deg,#1d2329 0 5px,#101418 5px 10px);border:1px solid #0006}
+#secBadge.keyhot{background:#ffd359;color:#241800;font-weight:700}
+#archive .ktag{display:inline-block;background:#ffd359;color:#241800;font:700 9px var(--sans);padding:0 4px;border-radius:2px;margin-right:5px;vertical-align:1px}
+.widget.monitored>.hole{background:repeating-linear-gradient(-45deg,#1b1111 0 10px,#120b0b 10px 20px);box-shadow:inset 0 0 0 2px #7a231d,inset 0 6px 18px #000}
+.widget.monitored>.hole b{color:#ffbfb8;background:#7a231d;padding:2px 8px;border:1px solid #b34238;letter-spacing:.14em}
+.widget.monitored>.hole span{color:#d8a39c}
+/* 单据化视觉收敛：约谈笔录 / 断电手记 / 考核桌面 */
+.tform{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #4a463d;padding-bottom:8px;margin-bottom:14px;font:700 11px var(--mono);color:#9f9888;letter-spacing:.2em}
+.talkroom .tbox{background:rgba(18,18,19,.92);border:1px solid #3f3b33;padding:24px 30px;box-shadow:0 24px 60px rgba(0,0,0,.75);background-image:repeating-linear-gradient(transparent 0 27px,rgba(255,255,255,.025) 27px 28px)}
+.diary{background:radial-gradient(ellipse at 50% 20%,#151b22,#07090c 72%)}
+.diary .dmeta{position:absolute;left:22px;top:18px;font:11px var(--mono);letter-spacing:.25em;color:#4a5866}
+.diary .dpad{width:640px;padding:24px 32px 26px;background:rgba(24,28,34,.86);border:1px solid #2c3540;box-shadow:0 20px 50px rgba(0,0,0,.65);background-image:repeating-linear-gradient(transparent 0 29px,rgba(200,215,235,.045) 29px 30px)}
+.diary .dhead{margin-bottom:16px;padding-bottom:8px;border-bottom:1px dashed #394552}
+.diary .dlines{width:auto}
+.diary p{font-size:15.5px;line-height:1.75;margin:0 0 9px}
+.diary p:last-child{margin-top:14px}
+.diary .go{margin-top:18px}
+.office{background:radial-gradient(ellipse at 50% 40%,#24211c,#0e0d0b 75%)}
+.office .odesk{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:340px;opacity:.14}
+.office .osheet{width:260px;height:360px;background:#efe7d2;color:#2a2824;padding:18px;font:700 14px var(--serif);letter-spacing:.3em;box-shadow:0 10px 30px #000}
+.office .osheet.left{transform:rotate(-5deg)}
+.office .osheet.right{transform:rotate(4deg)}
+.office .obox{background:rgba(24,22,19,.93);border:1px solid #4a4439;padding:24px 30px;box-shadow:0 24px 60px rgba(0,0,0,.7)}

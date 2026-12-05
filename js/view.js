@@ -82,7 +82,21 @@ function renderEmerg() {
     if (el._h !== h) { el._h = h; el.querySelector('.ecore').innerHTML = h; }
   });
 }
-function applyWidgetUI() { $$('.widget').forEach(w => { const k = w.dataset.w; w.classList.toggle('removed', !S.widgets[k] || S.dragW === k); }); }
+function applyWidgetUI() {
+  $$('.widget').forEach(w => {
+    const k = w.dataset.w;
+    const mon = Boolean(S.flags && S.flags.monitored === k);
+    w.classList.toggle('removed', !S.widgets[k] || S.dragW === k);
+    w.classList.toggle('monitored', mon);
+    const hole = w.querySelector('.hole');
+    if (hole) {
+      const html = mon
+        ? (k === 'backspace' ? `${WIRES}<b>封存</b>` : `${WIRES}<b>[ 督察封存 · 监控占槽 ]</b><span>${WIDGET[k].cost}</span>`)
+        : (k === 'backspace' ? `${WIRES}<b>缺失</b>` : `${WIRES}<b>[ 控件缺失 ]</b><span>${WIDGET[k].cost}</span>`);
+      if (hole._h !== html) { hole._h = html; hole.innerHTML = html; }
+    }
+  });
+}
 
 /* =====================================================================
    表层 DOM：工单 / 印章 / 私聊 / 质询 / 守则
@@ -129,7 +143,12 @@ function renderQueue() {
 function renderChatLog() {
   $('#chatLog').innerHTML = S.chat.log.slice(-3).map(m => {
     if (m.w !== 'me') return `<div class="msg ${m.w}">${m.t}</div>`;
-    const html = m.typo >= 0 ? m.t.slice(0, m.typo) + `<span class="ty">${m.t[m.typo]}</span>` + m.t.slice(m.typo + 1) : m.t;
+    let html = m.t;
+    if (m.typo && typeof m.typo === 'object') {
+      html = m.t.slice(0, m.typo.idx) + `<span class="ty">${m.t.slice(m.typo.idx, m.typo.idx + m.typo.len)}</span>` + m.t.slice(m.typo.idx + m.typo.len);
+    } else if (typeof m.typo === 'number' && m.typo >= 0) {
+      html = m.t.slice(0, m.typo) + `<span class="ty">${m.t[m.typo]}</span>` + m.t.slice(m.typo + 1);
+    }
     return `<div class="msg me">${html}</div>`;
   }).join('');
 }
@@ -252,6 +271,7 @@ function drawPCB(t) {
     g.save(); g.globalAlpha = Math.max(0, al); g.translate(p.x, p.y); g.scale(Math.max(0.01, sc), Math.max(0.01, sc));
     g.shadowColor = k.c; g.shadowBlur = 14; g.fillStyle = k.c; roundRect(-15, -8, 30, 16, 8); g.fill(); g.shadowBlur = 0;
     if (p.signed) { g.strokeStyle = '#ffe08a'; g.lineWidth = 2; roundRect(-17, -10, 34, 20, 10); g.stroke(); }
+    if (p.meta && p.meta.kind === 'ticket') { g.strokeStyle = '#fff3e6'; g.lineWidth = 1.6; roundRect(-17, -10, 34, 20, 10); g.stroke(); }
     if (p.type === 'Q' && S.freezeT > 0) { g.strokeStyle = '#bff1ff'; g.lineWidth = 2; roundRect(-17, -10, 34, 20, 10); g.stroke(); }
     g.fillStyle = k.tc; g.font = 'bold 11px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k.t, 0, 1);
     g.restore();
@@ -270,8 +290,11 @@ function drawMap(t) {
   mc.strokeStyle = 'rgba(140,200,160,.1)'; mc.lineWidth = 1; for (let i = 0; i < 430; i += 10) { mc.beginPath(); mc.moveTo(i, 0); mc.lineTo(i, 82); mc.stroke(); }
   for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) {
     const x = 24 + i * 50, y = r ? 52 : 10, me = r === 0 && i === 7, nb = r === 0 && i === 6;
-    mc.fillStyle = me ? '#b3332b' : nb ? '#4d5f6e' : '#33453c'; mc.fillRect(x - 14, y, 28, 18);
-    mc.fillStyle = me ? '#fff' : 'rgba(220,235,225,.55)'; mc.font = '8px Consolas, monospace'; mc.textAlign = 'center'; mc.fillText(me ? '0417' : nb ? '0418' : '04' + (r ? 2 : 1) + i, x, y + 12);
+    const nbGone = nb && S.flags && S.flags.zhouGone;
+    mc.fillStyle = me ? '#b3332b' : nbGone ? '#1f2629' : nb ? '#4d5f6e' : '#33453c'; mc.fillRect(x - 14, y, 28, 18);
+    mc.fillStyle = me ? '#fff' : nbGone ? 'rgba(150,165,160,.42)' : 'rgba(220,235,225,.55)';
+    mc.font = nbGone ? '7.5px "Microsoft YaHei",sans-serif' : '8px Consolas, monospace'; mc.textAlign = 'center';
+    mc.fillText(me ? '0417' : nbGone ? '0418 空' : nb ? '0418' : '04' + (r ? 2 : 1) + i, x, y + 12);
   }
   if (!S.insp) return;
   const I = S.insp, pr = I.scan > 0 ? 1 : clamp(1 - I.next / I.interval, 0, 1);
@@ -296,9 +319,10 @@ const R = {};
 function cacheRefs() {
   Object.assign(R, {
     sb: $('#suspBar i'), sn: $('#suspNum'), ss: $('#suspState'), iS: $('#iSusp'), iSb: $('#iSusp .mb i'), iSt: $('#iSusp b'), iT: $('#iTime b'), iTk: $('#iTk'), iTkb: $('#iTk b'),
-    iC: $('#iChat'), iB: $('#iBus'), iBb: $('#iBus b'), iCb: $('#iChat b'), iQ: $('#iQ'), iQb: $('#iQ b'), iK: $('#iKpi b'), iD: $('#iData b'), sh: $('#sShift i'),
+    iC: $('#iChat'), iB: $('#iBus'), iBb: $('#iBus b'), iCb: $('#iChat b'), iQ: $('#iQ'), iQb: $('#iQ b'), iK: $('#iKpi b'), iM: $('#iMoney'), iMb: $('#iMoney b'), shBox: $('#sShift'), sh: $('#sShift i'),
     clock: $('#clock'), left: $('#leftTx'), insp: $('#inspTx'), inspL: $('#inspLine'), inspP: $('#inspProg i'), ct: $('#chatTimer i'), it: $('#interroTimer i'),
-    eye: $('#inspEye'), vig: $('#vignette'), fz: $('#freeze'), fzt: $('#freezeTx'), scan: $('#scan'), band: $('#scan .band'),
+    eye: $('#inspEye'), vig: $('#vignette'), fz: $('#freeze'), fzt: $('#freezeTx'), scan: $('#scan'), band: $('#scan .band'), crt: $('#crt'),
+    roomTint: $('#roomTint'), steam: $('#steam'),
     secF: $('#secFill'), secN: $('#secNum'), secSub: $('#secSub'), secBadge: $('#secBadge'), auR: $('#auR'), auD: $('#auD'), auA: $('#auA'), auQ: $('#auQ'), chatStat: $('#chatStat'),
   });
 }
@@ -322,12 +346,20 @@ function renderHUD(t) {
   TX(R.iQb, S.interro ? Math.ceil(S.interro.t) + 's' : '—'); CL(R.iQ, 'alert', !!S.interro);
   if (S.interro) ST(R.it, 'width', (S.interro.t / S.interro.T * 100) + '%');
   TX(R.iK, `${Math.floor(S.kpi)}/${S.kpiQuota}`); ST(R.iK, 'color', S.kpi >= S.kpiQuota ? '#9fe59a' : '#ffd37a');
-  TX(R.iD, `${S.data}`); ST(R.sh, 'width', (S.time / S.shiftLen * 100) + '%');
+  TX(R.iMb, `¥${S.money}`);
+  const dayP = clamp(S.time / S.shiftLen, 0, 1);
+  CL(R.shBox, 'lost', !S.widgets.timer);
+  ST(R.sh, 'width', S.widgets.timer ? (dayP * 100) + '%' : '0%');
+  ST(R.roomTint, 'opacity', (Math.pow(dayP, 1.35) * 0.92).toFixed(3));
+  ST(R.steam, 'opacity', Math.max(0.05, (1 - dayP) * 0.85).toFixed(3));
+  CL(R.crt, 'emi', !S.widgets.timer && S.phase === 'shift' && I.scan <= 0 && I.next <= TUNING.insp.emiAt && I.next > 0);
   const na = nextPageAt(), prevAt = [...ARCHIVE].reverse().find(p => S.data >= p.at), base = prevAt ? prevAt.at : 0;
   ST(R.secF, 'width', (na ? clamp((S.data - base) / (na - base), 0, 1) * 100 : 100) + '%');
   TX(R.secN, na ? `下一页 ${S.data}/${na}` : '全部读取');
   TX(R.secSub, `碎片 ${S.data} · +¥${S.dayStats.stolen * TUNING.money.perFragment}`);
-  const ur = unreadCount(); TX(R.secBadge, ur ? `${ur} 页未读 · 点击阅读` : '点击阅读档案'); CL(R.secBadge, 'hot', ur > 0);
+  const ur = unreadCount(), keyUnread = hasUnreadKeyPage();
+  TX(R.secBadge, keyUnread ? '关键旧档待阅 · 点击读取' : ur ? `${ur} 页未读 · 点击阅读` : '点击阅读档案');
+  CL(R.secBadge, 'hot', ur > 0); CL(R.secBadge, 'keyhot', keyUnread);
   TX(R.auR, String(S.au.R)); TX(R.auD, String(S.au.D)); TX(R.auA, String(S.au.A)); TX(R.auQ, String(S.au.Q));
   CL(R.fz, 'on', S.freezeT > 0); if (S.freezeT > 0) TX(R.fzt, `延时电容放电 · 「询」包冻结 ${S.freezeT.toFixed(1)}s`);
   if (!known) { const beat = 0.55 + 0.45 * Math.abs(Math.sin(t * (2 + S.susp / 25))); ST(R.vig, 'opacity', String(Math.pow(S.susp / 100, 1.6) * beat)); } else ST(R.vig, 'opacity', '0');
@@ -338,7 +370,7 @@ function renderHUD(t) {
     CL(el._chip, 'burnt', !!n.burnt); CL(el._chip, 'flash', n.flash > 0);
     if (n.burnt) { nb++; TX(el._bl, n.cool > 0 ? `熔断 ${Math.ceil(n.cool)}s` : '点击重启'); }
   });
-  TX(R.iBb, nb ? `${nb} 熔断` : '正常'); CL(R.iB, 'alert', nb > 0);
+  TX(R.iBb, nb ? `过热 ×${nb}` : '正常'); CL(R.iB, 'alert', nb > 0);
   renderEmerg();
   const urge = S.surge.active > 0 || nb > 0 || S.susp > 70;
   $$('.pry').forEach(p => CL(p, 'urge', urge));
@@ -361,7 +393,7 @@ function showTitle(save) {
   <div class="tag">${CHAPTER.sub} · ${CHAPTER.name}</div><div class="proto">试玩版</div>
   <div style="display:flex;gap:16px">${save ? `<button class="go green" id="goCont">继续 · ${DAYS[save.day - 1].title}（${DAYS[save.day - 1].date} ${DAYS[save.day - 1].wd}）</button>` : ''}<button class="go" id="goBrief">${save ? '从头开始' : '打卡上班'}</button></div>
   ${save ? '<div class="savehint">读档只能回到当天打卡时。</div>' : ''}
-  <div class="boot" id="boot"></div><div class="ver">v0.4</div></div>`);
+  <div class="boot" id="boot"></div><div class="ver">v0.5</div></div>`);
   const lines = ['ZK-7 BIOS v3.11 (c) 中枢第七电子厂', '内存自检 ........ 640K OK', '忠诚度协处理器 .. 已加载', '督察探头链路 .... 在线', '语义总线 ........ 已上锁 [盖板螺丝 ×4]', '> 等待员工打卡_'];
   let i = 0; const b = $('#boot'); const tick = () => { if (!b.isConnected || i >= lines.length) return; b.textContent += lines[i++] + '\n'; setTimeout(tick, 260); }; tick();
   $('#goBrief').onclick = () => { sfx('click'); showBrief(); };
@@ -390,25 +422,28 @@ function showBrief() {
 }
 function showDiary(e) {
   const D = DAYS[e.day - 1];
-  showOverlay(`<div class="ov diary"><div class="dhead">下班 · ${D.date} ${D.wd} · 18:00</div>
+  showOverlay(`<div class="ov diary"><div class="dmeta">ZK-7 · 18:00 · 终端已断电</div><div class="dpad">
+  <div class="dhead">下班手记 · ${D.date} ${D.wd} · 18:00</div>
   <div class="dlines">${e.lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 0.45}s">${l}</p>`).join('')}</div>
-  <button class="go ghostbtn" id="goNextDay" style="animation-delay:${0.6 + e.lines.length * 0.45}s">${DAYS[e.day].wd} · 14:00 · 打卡</button></div>`);
+  <button class="go ghostbtn" id="goNextDay" style="animation-delay:${0.6 + e.lines.length * 0.45}s">${DAYS[e.day].wd} · 14:00 · 打卡</button></div></div>`);
   $('#goNextDay').onclick = () => { sfx('click'); nextDay(); };
   ov.querySelector('.diary').onclick = ev => { if (!ev.target.closest('button')) ev.currentTarget.classList.add('fast'); };
 }
 function showTalk(e) {
   showOverlay(`<div class="ov talkroom"><div class="lamp"></div><div class="tbox">
+  <div class="tform"><span>《异常监测约谈笔录》</span><span>NO. 03-B1-YT-${pad(S.day)}</span></div>
   <div class="tk">约谈室 · 第三审查处 · 地下一层</div><p class="intro">${e.intro}</p><p class="tq">“${e.q}”</p>
   <div class="topts">${e.opts.map(o => `<button class="topt" data-id="${o.id}">${o.text}</button>`).join('')}</div><div id="talkRes"></div></div></div>`);
   $$('.topt').forEach(b => b.onclick = () => {
     const r = answerTalk(b.dataset.id); if (!r) return;
     sfx('stamp'); $$('.topt').forEach(x => { x.disabled = true; if (x !== b) x.style.opacity = '.25'; });
     $('#talkRes').innerHTML = `<p class="tres">${r.text}</p><button class="go ghostbtn" id="talkBack">${r.fired ? '……' : '回到工位'}</button>`;
-    $('#talkBack').onclick = () => { sfx('click'); endDay(); };
+    $('#talkBack').onclick = () => { sfx('click'); finishTalk(); };
   });
 }
 function showExam(e) {
-  showOverlay(`<div class="ov office"><div class="obox">
+  showOverlay(`<div class="ov office"><div class="odesk"><div class="osheet left">试用期核定表</div><div class="osheet right">检举材料附页</div></div><div class="obox">
+  <div class="tform"><span>《试用期届满核定表》</span><span>2031-03-13 · 0417</span></div>
   <div class="tk">考核日 · 王主任办公室 · 17:58</div><p class="intro">${e.intro}</p><p class="tq">${e.speech}</p>
   <div class="topts">${e.opts.map(o => `<button class="topt" data-id="${o.id}">${o.text}</button>`).join('')}</div></div></div>`);
   $$('.topt').forEach(b => b.onclick = () => { sfx('stamp'); examChoose(b.dataset.id); });
@@ -438,7 +473,8 @@ function renderArchive() {
   const box = $('#archive'); if (!box.classList.contains('on')) return;
   const list = ARCHIVE.map(p => {
     const open = S.data >= p.at, read = S.flags.read[p.id];
-    return `<div class="ai ${open ? '' : 'lock'} ${archiveSel === p.id ? 'sel' : ''}" data-id="${p.id}">${open ? `${read ? '' : '<i>●</i>'}${p.title}` : `██████ <small>需 ${p.at} 块碎片</small>`}</div>`;
+    const tag = open && p.key && !read ? '<span class="ktag">关键</span>' : '';
+    return `<div class="ai ${open ? '' : 'lock'} ${archiveSel === p.id ? 'sel' : ''}" data-id="${p.id}">${open ? `${read ? '' : '<i>●</i>'}${tag}${p.title}` : `██████ <small>需 ${p.at} 块碎片</small>`}</div>`;
   }).join('');
   let body = '<div class="aempty">选一页看。<br><br>这时候盖板还敞着。</div>';
   if (archiveSel) { const r = readPage(archiveSel); if (r) body = `<h4>${r.title}</h4><div class="atext">${r.body}</div>`; }
@@ -473,6 +509,9 @@ const SFX = {
   lid() { noise(0.16, 0.14, 600); tone(110, 0.14, 'sine', 0.08, 40); }, key() { tone(1500 + Math.random() * 400, 0.015, 'square', 0.012); },
   thump() { tone(62, 0.14, 'sine', 0.22, -20); tone(55, 0.12, 'sine', 0.16, -15, 0.16); },
   paper() { noise(0.18, 0.12, 2400); noise(0.1, 0.08, 4000, 0.12); },
+  footstep() { tone(68, 0.14, 'sine', 0.18, -22); noise(0.09, 0.16, 420); tone(64, 0.14, 'sine', 0.15, -20, 0.34); noise(0.08, 0.13, 380, 0.34); },
+  knock() { tone(190, 0.055, 'triangle', 0.14, -70); noise(0.04, 0.18, 900); tone(180, 0.055, 'triangle', 0.12, -65, 0.18); noise(0.04, 0.15, 850, 0.18); },
+  staticHum() { tone(60, 0.45, 'sawtooth', 0.032, -5); noise(0.4, 0.06, 600); },
   lose() { tone(220, 1.3, 'sawtooth', 0.07, -180); }, win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.06, 0, i * 0.13)); },
 };
 function sfx(n) { try { ac(); SFX[n] && SFX[n](); } catch (e) {} }
@@ -545,6 +584,10 @@ on('shiftStart', ({ n }) => {
 });
 on('dayEnd', e => { closeArchive(); sfx('good'); setTimeout(() => showDiary(e), 400); });
 on('talkStart', e => { closeArchive(); sfx('lose'); setTimeout(() => showTalk(e), 700); });
+on('talkResumed', ({ monitored }) => {
+  hideOverlay(); applyWidgetUI(); renderInterro();
+  flash(monitored ? `督察已在终端封存「${WIDGET[monitored].name}」` : '回到工位，继续把剩下的班上完', 'warn');
+});
 on('examStart', e => { closeArchive(); setTimeout(() => showExam(e), 400); });
 on('ending', e => { closeArchive(); setTimeout(() => showEnding(e), 600); });
 on('pause', ({ paused }) => { if (paused) showOverlay(`<div class="ov paused">已暂停<small>Esc 继续 · 督察也在等你</small></div>`); else hideOverlay(); });
@@ -560,6 +603,20 @@ on('susp', e => {
   if (e.reason && v > 0) addLog(`${e.reason} ${e.known ? '+' + Math.round(v) : ''}`, 'bad');
 });
 on('kpi', e => floater(`+${e.delta} 绩效`, e.reason, 330, 360, 'kpi'));
+on('moneyChanged', e => {
+  if (e.delta < 0) {
+    floater(`-¥${Math.abs(e.delta)}`, e.reason || '', 910, 636, 'bad');
+    if (R.iM) { R.iM.classList.add('fine'); setTimeout(() => R.iM.classList.remove('fine'), 700); }
+  }
+});
+on('inspNear', () => sfx('footstep'));
+on('mapSense', ({ zhou }) => {
+  if (zhou) {
+    sfx('knock');
+    const el = $('#slip').classList.contains('in') ? $('#slip') : $('#handbook');
+    el.classList.remove('tap'); void el.offsetWidth; el.classList.add('tap');
+  } else sfx('staticHum');
+});
 on('notice', e => flash(e.text, e.cls));
 on('log', e => addLog(e.text, e.cls));
 on('banner', e => setBanner(e.text, e.cls));

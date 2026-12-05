@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<!-- 正常工位 · NORMAL WORKSTATION · v0.4
+<!-- 正常工位 · NORMAL WORKSTATION · v0.5
      双击即可离线运行。脚本加载顺序：数据 → 剧情 → 数值 → 规则 → 表现 → 入口。
      开发规范见 DEVELOPMENT.md -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>正常工位 · NORMAL WORKSTATION（第一章 · 试用期 · 试玩 v0.4）</title>
+<title>正常工位 · NORMAL WORKSTATION（第一章 · 试用期 · 试玩 v0.5）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%2338475a'/%3E%3Cpath d='M3 12Q12 3 21 12Q12 21 3 12Z' fill='%23ebe5d3'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%23b3332b'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -22,13 +22,13 @@
 </svg>
 
 <div id="viewport"><div id="stage">
-  <div id="room"></div>
+  <div id="room"><div id="roomTint"></div></div>
   <div id="neck"></div>
   <div id="keyboard">
     <div class="k">Esc</div><div class="k">A</div><div class="k">D</div><div class="k">1</div><div class="k">2</div><div class="k">3</div>
     <div class="k space" id="spaceKey">空格 · 掀开盖板</div><div class="k">Alt</div><div class="k">`</div>
   </div>
-  <div id="mug"><i></i></div>
+  <div id="mug"><div id="steam"><span></span><span></span></div><i></i></div>
   <div id="slip"><div class="who">隔板那边递过来的纸条</div><div id="slipTx"></div></div>
 
   <div id="monitor">
@@ -124,9 +124,9 @@
           <div class="ind" id="iTk"><label>待办</label><b>0/6</b></div>
           <div class="ind" id="iChat"><label>主管</label><b>—</b></div>
           <div class="ind" id="iQ"><label>质询</label><b>—</b></div>
-          <div class="ind" id="iBus"><label>总线</label><b>正常</b></div>
-          <div class="ind" id="iKpi"><label>绩效</label><b>0/70</b></div>
-          <div class="ind" id="iData"><label>碎片</label><b>0/100</b></div>
+          <div class="ind" id="iBus"><label>终端</label><b>正常</b></div>
+          <div class="ind" id="iKpi"><label>绩效</label><b>0/130</b></div>
+          <div class="ind" id="iMoney"><label>账上</label><b>¥120</b></div>
           <div id="sShift"><i></i></div>
         </div>
       </div>

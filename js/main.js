@@ -68,7 +68,7 @@ function renderDebug() {
   const el = $('#dbgv');
   if (!S.insp) { el.textContent = '（开始班次后显示数据）'; return; }
   el.textContent = `阶段 ${S.phase}  第 ${S.day} 天  t=${S.time.toFixed(1)}/${S.shiftLen}  速度 x${S.speed}${S.god ? '  无敌' : ''}
-怀疑 ${S.susp.toFixed(1)}  绩效 ${Math.floor(S.kpi)}/${S.kpiQuota}  碎片 ${S.data}  存款 ${S.money}
+怀疑 ${S.susp.toFixed(1)}  绩效 ${Math.floor(S.kpi)}/${S.kpiQuota}  碎片 ${S.data}  账上 ¥${S.money}  洗白 ${S.stats.washed}
 巡检 ${S.insp.next.toFixed(1)}s  洪峰 ${S.surge.active > 0 ? '进行中' : S.surge.next.toFixed(1) + 's'}  冻结 ${S.freezeT.toFixed(1)}
 数据包 ${S.packets.length}  排队 ${S.q.map(q => q.length).join('/')}  控件 ${Object.entries(S.widgets).map(([k, v]) => k + (v ? '✓' : '✗')).join(' ')}`;
 }
