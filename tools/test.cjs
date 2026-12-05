@@ -75,6 +75,23 @@ const OUT = path.join(__dirname, 'shots');
   await page.waitForTimeout(800);
   await page.evaluate(() => { S.speed = 1; });
   await page.screenshot({ path: path.join(OUT, '10_shift2.png') });
+  // 存档：第二班开头已自动存档，刷新后标题页应出现「继续」
+  const before = await page.evaluate(() => JSON.stringify({ shift: S.shift, data: S.data, widgets: S.widgets, slots: S.slots.map(L => L.map(n => n && n.type)) }));
+  await page.reload();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: path.join(OUT, '10b_title_continue.png') });
+  await page.click('#goCont');
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => JSON.stringify({ shift: S.shift, data: S.data, widgets: S.widgets, slots: S.slots.map(L => L.map(n => n && n.type)) }));
+  console.log(before === after ? 'SAVE OK' : 'SAVE MISMATCH\n' + before + '\n' + after);
+  // 暂停时主管打字应停住
+  const typed = await page.evaluate(async () => {
+    triggerChat(); answerChat(0); await new Promise(r => setTimeout(r, 150));
+    togglePause(); const a = S.chat.typing ? S.chat.typing.text.length : -1;
+    await new Promise(r => setTimeout(r, 600)); const b = S.chat.typing ? S.chat.typing.text.length : -1;
+    togglePause(); return [a, b];
+  });
+  console.log(typed[0] === typed[1] ? 'PAUSE OK ' + typed : 'PAUSE LEAK ' + typed);
   await page.evaluate(() => { addSusp(200, 'test'); });
   await page.waitForTimeout(1800);
   await page.screenshot({ path: path.join(OUT, '11_lose.png') });
