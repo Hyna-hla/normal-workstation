@@ -40,7 +40,13 @@ function initWidgets() {
     w.appendChild(h);
   });
 }
-function initView() { buildBoard(); initWidgets(); cacheRefs(); buildDebug(); fit(); $('#postTx').innerHTML = HINTS.intro; }
+function initView() { buildBoard(); initWidgets(); cacheRefs(); buildDebug(); fit(); $('#postit .who span').textContent = '—— 便签'; $('#postTx').innerHTML = HINTS.intro; $('#sector').onclick = openArchive; }
+function renderLidBtn() {
+  const b = $('#lidBtn');
+  b.classList.toggle('locked', !!S.lidLocked);
+  $('#desk').classList.toggle('locked', !!S.lidLocked);
+  b.innerHTML = S.lidLocked ? '▲ 盖板（螺丝未拆）' : S.lidOpen ? '▼ 合上盖板<kbd>空格</kbd>' : '▲ 掀开盖板<kbd>空格</kbd>';
+}
 
 /* =====================================================================
    主板 DOM：槽位 / 托盘 / 应急插槽
@@ -105,6 +111,7 @@ function renderTicket(slideIn) {
   <table><tr><td>申 请 人</td><td><b>${t.name}</b></td></tr><tr><td>所属部门</td><td><b>${t.dept}</b></td></tr>
   <tr><td>申请事由</td><td><b>${t.reason}</b></td></tr><tr><td>有效期至</td><td><b>2031-03-${pad(t.exp)}</b></td></tr>
   <tr><td>附　　件</td><td>${t.att}</td></tr></table>
+  ${t.note ? `<div class="tnote">附言：${t.note}</div>` : ''}
   <div class="sig">经办人签字<span>${t.sign}</span></div>
   ${sealSVG(t.seal, { cls: 'seal', rot: t.rot })}
   ${t.auth ? '<div class="authtag"><span>二级授权</span></div>' : ''}
@@ -139,14 +146,15 @@ function renderInterro() {
   $('#interro').classList.add('on');
 }
 function renderHandbook() {
-  const sh = SHIFTS[S.shift - 1], sd = SEALS[sh.seal];
-  $('#handbook').innerHTML = `<h3>员工守则 · 第三版</h3><div class="meta">第三审查处 · 工位 0417 · 林默<br>直属上级：王主任</div>
+  const D = curDay(), sd = SEALS[D.seal], has = r => D.rules.includes(r), prev = D.no > 1 ? DAYS[D.no - 2].rules : [];
+  const isNew = r => D.no > 1 && !prev.includes(r) ? 'new' : '';
+  $('#handbook').innerHTML = `<h3>员工守则 · 第三版</h3><div class="meta">第三审查处 · 工位 0417 · 林默（试用）<br>直属上级：王主任</div>
   <div class="art1">第一条：工位即岗位，岗位即忠诚。</div>
-  <h4><span>今日审批规范</span><span>03-${sh.day}</span></h4>
-  <ol><li>印章须为今日指定：${sealSVG(sh.seal, { cls: 'sealico', icon: 1 })}<span class="col" style="background:${sd.color}">${sh.seal}${sd.shapeName}</span></li>
-  <li>有效期不得早于今日（03-${sh.day}）</li>
-  ${S.shift >= 2 ? `<li class="${S.shift === 2 ? 'new' : ''}">「档案调阅」须附<b>二级授权</b>角标</li>` : ''}
-  ${S.shift >= 3 ? `<li class="new">「第七科」已撤销，其申请一律驳回</li>` : ''}
+  <h4><span>今日审批规范</span><span>${D.date}</span></h4>
+  <ol><li>印章须为今日指定：${sealSVG(D.seal, { cls: 'sealico', icon: 1 })}<span class="col" style="background:${sd.color}">${D.seal}${sd.shapeName}</span></li>
+  <li>有效期不得早于今日（${D.date}）</li>
+  ${has('auth') ? `<li class="${isNew('auth')}">「档案调阅」须附<b>二级授权</b>角标</li>` : ''}
+  ${has('dept') ? `<li class="${isNew('dept')}">「第七科」已撤销，一律驳回</li>` : ''}
   <li style="list-style:none;margin-left:-18px;color:#7a7465;font-size:11px">其余情况一律批准。</li></ol>
   <h4><span>沟通规范</span></h4>
   <ul><li>回复以「报告」或「收到」开头，称「您」</li><li>不得反问上级，不得流露个人情绪</li><li>设备异常一律归因老化，提交报修单</li></ul>
@@ -161,7 +169,10 @@ function floater(t, sub, x, y, cls) {
   f.style.left = x + 'px'; f.style.top = y + 'px'; $('#floaters').appendChild(f); setTimeout(() => f.remove(), 1300);
 }
 function flash(t, cls) {
-  const box = $('#alertbar'); while (box.children.length > 2) box.firstChild.remove();
+  const box = $('#alertbar');
+  const dup = [...box.children].find(el => el.textContent === t);
+  if (dup) dup.remove();
+  while (box.children.length > 2) box.firstChild.remove();
   const d = document.createElement('div'); d.className = cls || ''; d.textContent = t; box.appendChild(d); setTimeout(() => d.remove(), 2900);
 }
 function setBanner(t, cls) { const b = $('#banner'); if (t === V.bannerTx) return; V.bannerTx = t; b.className = t ? 'on ' + (cls || '') : ''; b.textContent = t || ''; }
@@ -288,7 +299,7 @@ function cacheRefs() {
     iC: $('#iChat'), iB: $('#iBus'), iBb: $('#iBus b'), iCb: $('#iChat b'), iQ: $('#iQ'), iQb: $('#iQ b'), iK: $('#iKpi b'), iD: $('#iData b'), sh: $('#sShift i'),
     clock: $('#clock'), left: $('#leftTx'), insp: $('#inspTx'), inspL: $('#inspLine'), inspP: $('#inspProg i'), ct: $('#chatTimer i'), it: $('#interroTimer i'),
     eye: $('#inspEye'), vig: $('#vignette'), fz: $('#freeze'), fzt: $('#freezeTx'), scan: $('#scan'), band: $('#scan .band'),
-    secF: $('#secFill'), secN: $('#secNum'), auR: $('#auR'), auD: $('#auD'), auA: $('#auA'), auQ: $('#auQ'), chatStat: $('#chatStat'),
+    secF: $('#secFill'), secN: $('#secNum'), secSub: $('#secSub'), secBadge: $('#secBadge'), auR: $('#auR'), auD: $('#auD'), auA: $('#auA'), auQ: $('#auQ'), chatStat: $('#chatStat'),
   });
 }
 function renderHUD(t) {
@@ -311,8 +322,12 @@ function renderHUD(t) {
   TX(R.iQb, S.interro ? Math.ceil(S.interro.t) + 's' : '—'); CL(R.iQ, 'alert', !!S.interro);
   if (S.interro) ST(R.it, 'width', (S.interro.t / S.interro.T * 100) + '%');
   TX(R.iK, `${Math.floor(S.kpi)}/${S.kpiQuota}`); ST(R.iK, 'color', S.kpi >= S.kpiQuota ? '#9fe59a' : '#ffd37a');
-  TX(R.iD, `${S.data}/${TUNING.goal}`); ST(R.sh, 'width', (S.time / S.shiftLen * 100) + '%');
-  ST(R.secF, 'width', Math.min(100, S.data / TUNING.goal * 100) + '%'); TX(R.secN, `${S.data} / ${TUNING.goal}`);
+  TX(R.iD, `${S.data}`); ST(R.sh, 'width', (S.time / S.shiftLen * 100) + '%');
+  const na = nextPageAt(), prevAt = [...ARCHIVE].reverse().find(p => S.data >= p.at), base = prevAt ? prevAt.at : 0;
+  ST(R.secF, 'width', (na ? clamp((S.data - base) / (na - base), 0, 1) * 100 : 100) + '%');
+  TX(R.secN, na ? `下一页 ${S.data}/${na}` : '全部读取');
+  TX(R.secSub, `碎片 ${S.data} · +¥${S.dayStats.stolen * TUNING.money.perFragment}`);
+  const ur = unreadCount(); TX(R.secBadge, ur ? `${ur} 页未读 · 点击阅读` : '点击阅读档案'); CL(R.secBadge, 'hot', ur > 0);
   TX(R.auR, String(S.au.R)); TX(R.auD, String(S.au.D)); TX(R.auA, String(S.au.A)); TX(R.auQ, String(S.au.Q));
   CL(R.fz, 'on', S.freezeT > 0); if (S.freezeT > 0) TX(R.fzt, `延时电容放电 · 「询」包冻结 ${S.freezeT.toFixed(1)}s`);
   if (!known) { const beat = 0.55 + 0.45 * Math.abs(Math.sin(t * (2 + S.susp / 25))); ST(R.vig, 'opacity', String(Math.pow(S.susp / 100, 1.6) * beat)); } else ST(R.vig, 'opacity', '0');
@@ -343,9 +358,10 @@ function hideOverlay() { ov.classList.remove('on'); ov.innerHTML = ''; }
 function showTitle(save) {
   enterMenu('title');
   showOverlay(`<div class="ov title"><svg class="bigeye" style="color:#efe8d6"><use href="#eye"/></svg><h1>正常工位</h1><div class="en">NORMAL WORKSTATION</div>
-  <div class="tag">表面上班 · 底层劫持 · 拆屏救场</div><div class="proto">灰盒试玩</div>
-  <div style="display:flex;gap:16px">${save ? `<button class="go green" id="goCont">继续 · ${SHIFTS[save.shift - 1].name}</button>` : ''}<button class="go" id="goBrief">${save ? '重新入职' : '打卡上班'}</button></div>
-  <div class="boot" id="boot"></div><div class="ver">v0.3</div></div>`);
+  <div class="tag">${CHAPTER.sub} · ${CHAPTER.name}</div><div class="proto">试玩版</div>
+  <div style="display:flex;gap:16px">${save ? `<button class="go green" id="goCont">继续 · ${DAYS[save.day - 1].title}（${DAYS[save.day - 1].date} ${DAYS[save.day - 1].wd}）</button>` : ''}<button class="go" id="goBrief">${save ? '从头开始' : '打卡上班'}</button></div>
+  ${save ? '<div class="savehint">读档只能回到当天上班的时候。</div>' : ''}
+  <div class="boot" id="boot"></div><div class="ver">v0.4</div></div>`);
   const lines = ['ZK-7 BIOS v3.11 (c) 中枢第七电子厂', '内存自检 ........ 640K OK', '忠诚度协处理器 .. 已加载', '督察探头链路 .... 在线', '语义总线 ........ 已上锁 [盖板螺丝 ×4]', '> 等待员工打卡_'];
   let i = 0; const b = $('#boot'); const tick = () => { if (!b.isConnected || i >= lines.length) return; b.textContent += lines[i++] + '\n'; setTimeout(tick, 260); }; tick();
   $('#goBrief').onclick = () => { sfx('click'); showBrief(); };
@@ -354,56 +370,87 @@ function showTitle(save) {
 function showBrief() {
   enterMenu('brief');
   showOverlay(`<div class="ov brief"><div class="letter">
-  <h2>致 0417 号工位</h2><div class="from">发件人：鼹鼠 · 加密等级 ▇▇▇ · 阅后即焚</div>
-  <div class="lead">林默，你坐的这台终端底下，压着整个中枢的语义总线。三个班次之内，从总线里偷够 <b>${TUNING.goal} 个最高权限碎片</b>，我们就能接管中枢。<br>记住：你不能跑，不能躲，只能<b>看起来像在正常上班</b>。</div>
+  <h2>试用期届满通知</h2><div class="from">第三审查处 · 人事科 · 编号 2031-0417</div>
+  <div class="lead">林默同志：<br>你的试用期将于本周四（03-13）届满。届时将依据<b>合规监测指数</b>与<b>绩效完成情况</b>进行考核。<br>望你恪守《员工守则》，以良好的工作面貌迎接考核。</div>
   <div class="pillars">
     <div class="pillar"><div class="ico" style="background:linear-gradient(#f4efe2,#e2dac6);border:1px solid #cfc6ae"><div style="position:absolute;left:14px;top:10px;width:70px;height:42px;background:#fff;box-shadow:0 2px 4px #0003"></div><div style="position:absolute;left:60px;top:18px;width:30px;height:30px;border:3px solid #c0392b;border-radius:50%;opacity:.8"></div><div style="position:absolute;right:16px;top:14px;font:900 20px var(--serif);color:#b3332b;border:3px double #b3332b;padding:0 6px;transform:rotate(-12deg)">准予</div></div>
-      <h3><em>表层</em>假装上班</h3><p>对照右侧<b>《员工守则》</b>审批工单；及时、得体地回复<b>王主任</b>；督察弹出<b>质询</b>时答对。出错、怠慢都会抬高<b>怀疑指数</b>，满 100% 即被约谈。</p></div>
-    <div class="pillar"><div class="ico" style="background:#0e3a28"><div style="position:absolute;left:0;right:0;top:30px;height:5px;background:#c9a44c"></div><div style="position:absolute;left:60px;top:14px;width:50px;height:36px;background:#111;border-radius:3px;box-shadow:0 0 0 1px #000"></div><span style="position:absolute;left:20px;top:25px;width:22px;height:12px;border-radius:6px;background:#36c9f5;box-shadow:0 0 8px #36c9f5"></span><span style="position:absolute;left:130px;top:25px;width:22px;height:12px;border-radius:6px;background:#ff4a3d;box-shadow:0 0 8px #ff4a3d"></span><div style="position:absolute;left:84px;top:0;width:3px;height:14px;background:#3fd0ff"></div></div>
-      <h3><em>底层</em>总线劫持</h3><p>按 <b>空格</b> 掀开盖板，把逻辑芯片拖进总线槽位：分流<b style="color:#1a8fb8">「密」</b>包进私人扇区，改写<b style="color:#c0392b">「警」</b>包，拦截<b style="color:#a37a00">「询」</b>包。芯片过热会<b>熔断</b>，得掀开盖板手动重启。</p></div>
-    <div class="pillar"><div class="ico" style="background:#14171a"><div style="position:absolute;left:14px;top:12px;width:90px;height:38px;background:#0d1013;border:1px dashed #555"></div><div style="position:absolute;left:90px;top:6px;width:80px;height:34px;background:#ebe5d3;transform:rotate(-8deg);clip-path:polygon(0 8%,20% 0,45% 6%,70% 0,100% 5%,96% 50%,100% 100%,60% 94%,30% 100%,0 95%);font:700 10px var(--sans);padding:5px 8px">风险进度条</div><div style="position:absolute;right:10px;bottom:6px;width:60px;height:20px;background:repeating-linear-gradient(-45deg,#e0b12f 0 5px,#1d1d1d 5px 10px)"></div></div>
-      <h3><em>救场</em>拆屏换命</h3><p>危急时抓住桌面控件右上角的<b>「撬」</b>，把它拖进<b>红黄应急插槽</b>当应急元件。效果强力，但控件从此从屏幕上消失——直到你在灰市把它赎回来。</p></div>
+      <h3><em>职责</em>审批与应答</h3><p>对照右侧<b>《员工守则》</b>审批申请单。及时、得体地回复<b>王主任</b>。督察弹出<b>质询</b>时如实作答。</p></div>
+    <div class="pillar"><div class="ico" style="background:#14171a"><div style="position:absolute;left:30px;top:14px;width:120px;height:34px;background:linear-gradient(#cfc7b2,#a59d88);border-radius:3px"></div>${[0, 1, 2, 3].map(k => `<span style="position:absolute;left:${36 + (k % 2) * 102}px;top:${18 + Math.floor(k / 2) * 22}px;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#eee,#666)"></span>`).join('')}</div>
+      <h3><em>设备</em>终端盖板</h3><p>本终端盖板以四颗螺丝固定。<b>员工不得私自拆卸</b>，违者按第十二条处理。设备异常一律提交报修单。</p></div>
+    <div class="pillar"><div class="ico" style="background:#3b3933"><div style="position:absolute;left:16px;right:16px;top:24px;height:14px;background:linear-gradient(90deg,#4caf6a,#d7b23a 55%,#d6452f)"></div></div>
+      <h3><em>监测</em>合规指数</h3><p>差错、怠慢、异常都会抬高<b>怀疑指数</b>。满 100% 时，你将被请进<b>约谈室</b>。考核日排序末位者，另行处理。</p></div>
   </div>
   <div class="ctrls">
-    <div><kbd>A</kbd><kbd>D</kbd>批准 / 驳回工单（或点按钮）</div><div><kbd>空格</kbd>掀开 / 合上盖板（巡检时务必合上）</div>
-    <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>回复主管 / 回答质询</div><div><kbd>拖拽</kbd>芯片进槽位；点击已装芯片取回或重启</div>
-    <div><kbd>Esc</kbd>暂停（每班开始自动存档）</div><div><kbd>\`</kbd>设计师调试栏</div>
+    <div><kbd>A</kbd><kbd>D</kbd>批准 / 驳回（或点按钮）</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>回复主管 / 回答质询</div>
+    <div><kbd>空格</kbd>盖板（拧着螺丝）</div><div><kbd>Esc</kbd>暂停 · 每天上班时自动存档</div>
   </div>
-  <div class="foot"><small>右侧便签会随时给你提示。祝你今天也“正常”。—— 鼹鼠</small><button class="go" id="goShift">开始第一班 · 14:00</button></div>
+  <div class="foot"><small>本通知无需回复。</small><button class="go" id="goShift">周一 · 14:00 · 打卡</button></div>
   </div></div>`);
   $('#goShift').onclick = () => { sfx('click'); startNewRun(); };
 }
-function showMarket() {
-  const r = S.report, items = marketItems();
-  showOverlay(`<div class="ov market"><h2>▒ 灰市 · 地下频道 ▒</h2><div class="sub">${SHIFTS[S.shift - 1].name}已下班 18:00 · 加密连接已建立 · 鼹鼠在线</div>
-  <div class="mgrid"><div class="report">
-    <div class="r"><span>本班窃取碎片</span><b>+${r.shiftData}</b></div>
-    <div class="r"><span>累计最高权限碎片</span><b>${S.data} / ${TUNING.goal}</b></div>
-    <div class="r"><span>本班审批 / 差错</span><b>${r.tickets} / ${r.wrong}</b></div>
-    <div class="r"><span>审计口收到「警」/「询」</span><b>${r.au.A} / ${r.au.Q}</b></div>
-    <div class="r"><span>绩效</span><b class="${r.kpiOk ? '' : 'bad'}">${Math.floor(S.kpi)} / ${S.kpiQuota} ${r.kpiOk ? '达标' : '未达标'}</b></div>
-    ${r.kpiOk ? '' : `<div class="bad">绩效未达标：明天开班先被约谈，怀疑 +${TUNING.susp.kpiFail}</div>`}
-    <div class="r"><span>下班时怀疑指数</span><b>${r.knownBefore ? r.before + '%' : '???'}</b></div>
-    <div class="r"><span>带入下一班（睡一觉 ×${TUNING.susp.carry}）</span><b class="warn">${Math.round(S.susp)}%</b></div>
-    <div style="margin-top:10px;border-top:1px dashed #1f5a33;padding-top:8px">灰币 <span class="coins">◆ ${S.coins}</span><div style="opacity:.55;font-size:11px">每窃取 1 个碎片 = 1 灰币，花掉不影响碎片进度</div></div>
-    <button class="go green" id="goNext" style="width:100%;margin-top:14px;font-size:16px;letter-spacing:.2em;padding:0 10px">打卡上班 · ${SHIFTS[S.shift].name}</button>
-  </div><div class="shop"><h3>&gt; 货架</h3><div class="items">${items.map((it, i) => `<div class="item"><b>${it.name}</b><span>${it.desc}</span><button data-buy="${i}" ${S.coins < it.cost ? 'disabled' : ''}>◆ ${it.cost}</button></div>`).join('')}</div>
-  <div style="font-size:11px;opacity:.6;font-family:var(--sans);line-height:1.7">鼹鼠：控件拆了就是拆了，没人会帮你装回去。要么花钱赎，要么学会瞎着干活。<br>下一班的守则会更新，数据包也会更快——提前想好芯片布局。</div></div></div></div>`);
-  $$('[data-buy]').forEach(b => b.onclick = () => buyItem(items[+b.dataset.buy].id));
-  $('#goNext').onclick = () => { sfx('click'); startShift(S.shift + 1); };
+function showDiary(e) {
+  const D = DAYS[e.day - 1];
+  showOverlay(`<div class="ov diary"><div class="dhead">下班 · ${D.date} ${D.wd} · 18:00</div>
+  <div class="dlines">${e.lines.map((l, i) => `<p style="animation-delay:${0.3 + i * 0.45}s">${l}</p>`).join('')}</div>
+  <button class="go ghostbtn" id="goNextDay" style="animation-delay:${0.6 + e.lines.length * 0.45}s">${DAYS[e.day].wd} · 14:00 · 打卡</button></div>`);
+  $('#goNextDay').onclick = () => { sfx('click'); nextDay(); };
+  ov.querySelector('.diary').onclick = ev => { if (!ev.target.closest('button')) ev.currentTarget.classList.add('fast'); };
 }
-function showEnd(kind) {
-  const st = `<div class="st"><span>到达班次</span><b>${SHIFTS[S.shift - 1].name}</b><span>窃取碎片</span><b>${S.data} / ${TUNING.goal}</b><span>审批工单 / 差错</span><b>${S.stats.tickets} / ${S.stats.wrong}</b><span>撬下控件</span><b>${S.stats.pried} 次</b></div>`;
-  if (kind === 'lose') showOverlay(`<div class="ov endv"><div class="dossier"><div class="k">人事档案 · 第三审查处 · 0417</div><h2>林默</h2>
-    <div class="txt">${clockStr()}，督察处约谈了 0417 号工位的员工。<br>他的显示器被收走检查，桌面上${S.stats.pried ? `少了 ${S.stats.pried} 块控件，` : ''}主板盖板的螺丝有拧动痕迹。<br>第二天，0417 号工位坐上了一位新同事。</div>${st}
-    <div class="bigstamp" style="color:#b3332b;border-color:#b3332b">注销</div><button class="go" id="again" style="margin-top:18px">重新入职</button></div></div>`);
-  else if (kind === 'win') { sfx('win'); showOverlay(`<div class="ov endv win-bg"><div class="dossier" style="background:#e9f2e6"><div class="k">私人扇区 · 0x7F · 写入完成</div><h2>最高权限 · 已接管</h2>
-    <div class="txt">${SHIFTS[S.shift - 1].name} ${clockStr()}，第 ${TUNING.goal} 个碎片落进了私人扇区。<br>整层楼的督察探头同时熄灭。王主任的私聊窗口停在一句没打完的话上。<br>你合上盖板，第一次在下班前站了起来。</div>${st}
-    <div class="bigstamp" style="color:#1f6b45;border-color:#1f6b45">自由</div><button class="go green" id="again" style="margin-top:18px">再来一局</button></div></div>`); }
-  else showOverlay(`<div class="ov endv"><div class="dossier"><div class="k">考勤记录 · 0417 · 本周全勤</div><h2>你按时下班了</h2>
-    <div class="txt">三个班次平安度过，没有人怀疑你。<br>可私人扇区里只有 ${S.data} 个碎片，离接管中枢还差 ${TUNING.goal - S.data} 个。<br>明天，还要来上班。</div>${st}
-    <div class="bigstamp" style="color:#5d584e;border-color:#5d584e">全勤</div><button class="go" id="again" style="margin-top:18px">重新入职</button></div></div>`);
+function showTalk(e) {
+  showOverlay(`<div class="ov talkroom"><div class="lamp"></div><div class="tbox">
+  <div class="tk">约谈室 · 第三审查处 · 地下一层</div><p class="intro">${e.intro}</p><p class="tq">“${e.q}”</p>
+  <div class="topts">${e.opts.map(o => `<button class="topt" data-id="${o.id}">${o.text}</button>`).join('')}</div><div id="talkRes"></div></div></div>`);
+  $$('.topt').forEach(b => b.onclick = () => {
+    const r = answerTalk(b.dataset.id); if (!r) return;
+    sfx('stamp'); $$('.topt').forEach(x => { x.disabled = true; if (x !== b) x.style.opacity = '.25'; });
+    $('#talkRes').innerHTML = `<p class="tres">${r.text}</p><button class="go ghostbtn" id="talkBack">${r.fired ? '……' : '回到工位'}</button>`;
+    $('#talkBack').onclick = () => { sfx('click'); endDay(); };
+  });
+}
+function showExam(e) {
+  showOverlay(`<div class="ov office"><div class="obox">
+  <div class="tk">考核日 · 王主任办公室 · 17:58</div><p class="intro">${e.intro}</p><p class="tq">${e.speech}</p>
+  <div class="topts">${e.opts.map(o => `<button class="topt" data-id="${o.id}">${o.text}</button>`).join('')}</div></div></div>`);
+  $$('.topt').forEach(b => b.onclick = () => { sfx('stamp'); examChoose(b.dataset.id); });
+}
+function showEnding(e) {
+  const n = e.body.length;
+  showOverlay(`<div class="ov ending"><div class="ebox">
+  <div class="ek">${e.chapter.sub} · ${e.chapter.name} · 完</div><h2>${e.title}</h2>
+  <div class="ebody">${e.body.map((p, i) => `<p style="animation-delay:${0.4 + i * 1.1}s">${p}</p>`).join('')}
+  <p class="elast" style="animation-delay:${0.6 + n * 1.1}s">${e.last}</p></div>
+  <div class="erest" style="animation-delay:${1.4 + n * 1.1}s">
+    ${e.rent ? `<p class="erent">${e.rent}</p>` : ''}
+    <div class="eledger"><div class="lt">你做过的事</div>${e.ledger.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    <p class="eq">${e.question}</p>
+    <button class="go" id="again">重新开始第一章</button>
+  </div>
+  <div class="bigstamp" style="color:${e.color};border-color:${e.color};animation-delay:${0.2 + n * 1.1}s">${e.stamp}</div></div></div>`);
   $('#again').onclick = () => { sfx('click'); showBrief(); };
+  ov.querySelector('.ending').onclick = ev => { if (!ev.target.closest('button')) ev.currentTarget.classList.add('fast'); };
+}
+
+/* =====================================================================
+   私人扇区档案阅读器 / 隔板纸条
+   ===================================================================== */
+let archiveSel = null;
+function renderArchive() {
+  const box = $('#archive'); if (!box.classList.contains('on')) return;
+  const list = ARCHIVE.map(p => {
+    const open = S.data >= p.at, read = S.flags.read[p.id];
+    return `<div class="ai ${open ? '' : 'lock'} ${archiveSel === p.id ? 'sel' : ''}" data-id="${p.id}">${open ? `${read ? '' : '<i>●</i>'}${p.title}` : `██████ <small>需 ${p.at} 块碎片</small>`}</div>`;
+  }).join('');
+  let body = '<div class="aempty">选一页来读。<br><br>读的时候，盖板是开着的。</div>';
+  if (archiveSel) { const r = readPage(archiveSel); if (r) body = `<h4>${r.title}</h4><div class="atext">${r.body}</div>`; }
+  box.innerHTML = `<div class="ahead">私人扇区 · 0x7F · 已截获 ${S.data} 块<button id="archClose">× 合上</button></div><div class="alist">${list}</div><div class="abody">${body}</div>`;
+  $('#archClose').onclick = closeArchive;
+  $$('#archive .ai').forEach(el => el.onclick = () => { if (el.classList.contains('lock')) return; archiveSel = el.dataset.id; sfx('click'); renderArchive(); });
+}
+function openArchive() { if (!S.lidOpen || S.phase !== 'shift') return; $('#archive').classList.add('on'); sfx('click'); renderArchive(); }
+function closeArchive() { $('#archive').classList.remove('on'); archiveSel = null; }
+function showSlip(html) {
+  const s = $('#slip'); $('#slipTx').innerHTML = html;
+  s.classList.remove('in'); void s.offsetWidth; s.classList.add('in'); sfx('paper');
 }
 
 /* =====================================================================
@@ -425,6 +472,7 @@ const SFX = {
   install() { tone(220, 0.08, 'square', 0.05); tone(440, 0.1, 'square', 0.045, 0, 0.08); noise(0.06, 0.18, 3000, 0.05); },
   lid() { noise(0.16, 0.14, 600); tone(110, 0.14, 'sine', 0.08, 40); }, key() { tone(1500 + Math.random() * 400, 0.015, 'square', 0.012); },
   thump() { tone(62, 0.14, 'sine', 0.22, -20); tone(55, 0.12, 'sine', 0.16, -15, 0.16); },
+  paper() { noise(0.18, 0.12, 2400); noise(0.1, 0.08, 4000, 0.12); },
   lose() { tone(220, 1.3, 'sawtooth', 0.07, -180); }, win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, 'triangle', 0.06, 0, i * 0.13)); },
 };
 function sfx(n) { try { ac(); SFX[n] && SFX[n](); } catch (e) {} }
@@ -486,17 +534,23 @@ document.addEventListener('pointerup', e => {
    事件订阅：规则层 → 表现
    ===================================================================== */
 on('shiftStart', ({ n }) => {
-  const sh = SHIFTS[n - 1];
-  $('#shiftName').textContent = sh.name; $('#dateTx').textContent = `2031-03-${sh.day} ${sh.wd}`;
-  lidEl.classList.remove('open'); $('#lidBtn').innerHTML = '▲ 掀开盖板<kbd>空格</kbd>';
-  V.log = []; $('#buslog').innerHTML = ''; V.parts = []; setBanner(null);
+  const D = DAYS[n - 1];
+  $('#shiftName').textContent = D.title; $('#dateTx').textContent = `2031-${D.date} ${D.wd}`;
+  lidEl.classList.remove('open'); renderLidBtn();
+  V.log = []; $('#buslog').innerHTML = ''; V.parts = []; setBanner(null); closeArchive();
+  $('#slip').classList.remove('in');
+  $('#postit .who span').textContent = S.flags.moleMet ? '—— 鼹鼠' : '—— 便签';
   hideOverlay(); renderHandbook(); renderSlots(); renderTray(); applyWidgetUI();
   renderTicket(true); renderQueue(); renderChatLog(); renderChatOpts(); renderInterro(); $('#typeTx').textContent = '';
 });
-on('shiftEnd', () => { sfx('good'); showMarket(); });
-on('runEnd', ({ kind, delay }) => { if (kind === 'lose') sfx('lose'); setTimeout(() => showEnd(kind), delay); });
+on('dayEnd', e => { closeArchive(); sfx('good'); setTimeout(() => showDiary(e), 400); });
+on('talkStart', e => { closeArchive(); sfx('lose'); setTimeout(() => showTalk(e), 700); });
+on('examStart', e => { closeArchive(); setTimeout(() => showExam(e), 400); });
+on('ending', e => { closeArchive(); setTimeout(() => showEnding(e), 600); });
 on('pause', ({ paused }) => { if (paused) showOverlay(`<div class="ov paused">已暂停<small>Esc 继续 · 督察也在等你</small></div>`); else hideOverlay(); });
-on('bought', () => { sfx('install'); showMarket(); });
+on('slip', e => showSlip(e.html));
+on('archiveChanged', renderArchive);
+on('lidUnlocked', renderLidBtn);
 
 on('susp', e => {
   const v = e.delta, txt = e.known ? `${v > 0 ? '+' : ''}${Math.round(v)} 怀疑` : (v > 0 ? '怀疑 ↑ ?' : '怀疑 ↓ ?');
@@ -509,10 +563,14 @@ on('kpi', e => floater(`+${e.delta} 绩效`, e.reason, 330, 360, 'kpi'));
 on('notice', e => flash(e.text, e.cls));
 on('log', e => addLog(e.text, e.cls));
 on('banner', e => setBanner(e.text, e.cls));
-on('hint', e => { $('#postTx').innerHTML = e.html; const p = $('#postit'); p.classList.remove('wig'); void p.offsetWidth; p.classList.add('wig'); });
+on('hint', e => {
+  $('#postit .who span').textContent = (e.mole || S.flags.moleMet) ? '—— 鼹鼠' : '—— 便签';
+  $('#postTx').innerHTML = e.html; const p = $('#postit'); p.classList.remove('wig'); void p.offsetWidth; p.classList.add('wig'); if (e.mole) sfx('paper');
+});
 on('lid', ({ open, silent }) => {
   lidEl.classList.toggle('open', open);
-  $('#lidBtn').innerHTML = open ? '▼ 合上盖板<kbd>空格</kbd>' : '▲ 掀开盖板<kbd>空格</kbd>';
+  renderLidBtn();
+  if (!open) closeArchive();
   if (!silent) { sfx('lid'); const k = $('#spaceKey'); k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 120); }
 });
 

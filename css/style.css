@@ -364,7 +364,7 @@ button{font-family:inherit;cursor:pointer}
 .paused small{font:13px var(--sans);letter-spacing:.2em;margin-top:10px;opacity:.7}
 
 /* ============ 侧边：员工守则与便签 ============ */
-#handbook{position:absolute;left:1232px;top:30px;width:252px;height:470px;background:#f3eddd;box-shadow:0 14px 30px rgba(0,0,0,.55);padding:34px 16px 14px;transform:rotate(1.2deg);
+#handbook{position:absolute;left:1232px;top:18px;width:252px;height:454px;background:#f3eddd;box-shadow:0 14px 30px rgba(0,0,0,.55);padding:30px 16px 12px;transform:rotate(1.2deg);
   background-image:repeating-linear-gradient(transparent 0 21px,rgba(60,80,120,.12) 21px 22px)}
 #handbook::before{content:"";position:absolute;left:50%;top:-12px;width:90px;height:30px;transform:translateX(-50%);background:linear-gradient(#9aa1a6,#5f666b);border-radius:4px 4px 8px 8px;box-shadow:0 3px 6px rgba(0,0,0,.4)}
 #handbook h3{margin:0;font:900 17px var(--serif);letter-spacing:.15em;text-align:center}
@@ -375,7 +375,7 @@ button{font-family:inherit;cursor:pointer}
 #handbook li{margin-bottom:3px}
 #handbook li.new::after{content:"新";font:700 10px var(--sans);color:#fff;background:#b3332b;padding:0 3px;margin-left:4px;border-radius:2px}
 #handbook .col{display:inline-block;padding:0 5px;color:#fff;font:700 12px var(--sans);border-radius:2px}
-#postit{position:absolute;left:1240px;top:520px;width:236px;min-height:180px;background:linear-gradient(#fff3a0,#f6e27a);box-shadow:0 12px 24px rgba(0,0,0,.5);padding:16px 16px 12px;transform:rotate(-2.4deg);font:14px/1.6 var(--serif);color:#3a3320}
+#postit{position:absolute;left:1240px;top:490px;width:236px;min-height:158px;background:linear-gradient(#fff3a0,#f6e27a);box-shadow:0 12px 24px rgba(0,0,0,.5);padding:14px 16px 12px;transform:rotate(-2.4deg);font:13.5px/1.55 var(--serif);color:#3a3320}
 #postit::before{content:"";position:absolute;left:70px;top:-10px;width:96px;height:24px;background:rgba(255,255,255,.35);transform:rotate(3deg);box-shadow:0 1px 2px rgba(0,0,0,.1)}
 #postit .who{font:700 11px var(--mono);color:#8a6d10;letter-spacing:.2em;margin-bottom:4px;display:flex;justify-content:space-between}
 #postit .who i{font-style:normal;color:#b3332b;opacity:0}
@@ -400,3 +400,68 @@ button{font-family:inherit;cursor:pointer}
 svg.sealico{width:14px;height:14px;vertical-align:-2px;margin:0 3px 0 2px}
 #handbook .sealcard{margin-top:10px;font:11px var(--sans);color:#5d584e;display:flex;gap:4px 8px;flex-wrap:wrap}
 .title .ver{position:absolute;right:20px;bottom:16px;font:11px var(--mono);color:#6d7d8a}
+/* ============ v0.4：第一章「试用期」 ============ */
+#mug{left:170px;top:796px}
+#paper .tnote{position:absolute;left:30px;right:150px;bottom:56px;font:italic 14px/1.5 var(--serif);color:#2a3a6a;border-left:3px solid #9fb1c4;padding-left:8px}
+#desk.locked .pry{display:none}
+#lidBtn.locked{background:linear-gradient(#8c8f93,#5f6266);color:#ddd;cursor:not-allowed}
+#sector{cursor:pointer;transition:box-shadow .2s}
+#sector .num{font-size:11px}
+#sector:hover{box-shadow:0 3px 0 #031016,0 0 0 2px #3fd0ff,0 0 26px rgba(63,208,255,.5)}
+#secBadge{float:right;font:10px var(--sans);color:#7fbfd6;margin-top:2px}
+#secBadge.hot{color:#06222c;background:#7fe6ff;padding:0 5px;border-radius:2px;animation:blink 1s infinite}
+#archive{position:absolute;left:146px;top:94px;width:724px;height:422px;z-index:6;display:none;background:rgba(3,12,16,.97);border:1px solid #2b8fb3;box-shadow:0 0 0 4px rgba(63,208,255,.12),0 20px 50px rgba(0,0,0,.7);color:#bfe9f5;font-family:var(--mono)}
+#archive.on{display:grid;grid-template-columns:230px 1fr;grid-template-rows:34px 1fr}
+#archive .ahead{grid-column:1/3;display:flex;align-items:center;padding:0 12px;border-bottom:1px solid #1b4a5c;font:700 12px var(--mono);letter-spacing:.12em;color:#7fe6ff}
+#archive .ahead button{margin-left:auto;background:none;border:1px solid #2b8fb3;color:#7fe6ff;font:12px var(--mono);padding:2px 10px}
+#archive .alist{border-right:1px solid #1b4a5c;overflow:auto;padding:6px 0}
+#archive .ai{padding:7px 12px;font:12px var(--sans);cursor:pointer;color:#bfe9f5;border-left:3px solid transparent}
+#archive .ai:hover{background:rgba(63,208,255,.08)}
+#archive .ai.sel{background:rgba(63,208,255,.14);border-left-color:#3fd0ff}
+#archive .ai i{font-style:normal;color:#7fe6ff;margin-right:5px;font-size:9px}
+#archive .ai.lock{color:#3d6573;cursor:default}
+#archive .ai small{font-size:10px}
+#archive .abody{padding:18px 24px;overflow:auto}
+#archive .abody h4{margin:0 0 12px;font:700 15px var(--sans);color:#e6fbff;letter-spacing:.06em;border-bottom:1px dashed #1b4a5c;padding-bottom:8px}
+#archive .atext{font:14px/1.95 var(--serif);color:#cfeef7}
+#archive .aempty{color:#4f8595;font:13px/1.8 var(--sans);margin-top:120px;text-align:center}
+.rd{background:#bfe9f5;color:transparent;border-radius:1px;padding:0 2px}
+#slip{position:absolute;left:1244px;top:686px;width:238px;padding:11px 14px;background:#fbfaf4;box-shadow:0 10px 20px rgba(0,0,0,.55);transform:translateY(160px) rotate(2.5deg);opacity:0;transition:transform .5s cubic-bezier(.2,.9,.3,1),opacity .4s;font:12.5px/1.55 var(--serif);color:#2c2a26;z-index:5;
+  background-image:repeating-linear-gradient(transparent 0 19px,rgba(90,120,160,.15) 19px 20px)}
+#slip.in{transform:translateY(0) rotate(2.5deg);opacity:1}
+#slip .who{font:700 10px var(--sans);color:#8a826e;letter-spacing:.15em;margin-bottom:3px}
+.savehint{margin-top:12px;font:12px var(--sans);color:#8d9aa6;letter-spacing:.15em}
+.ghostbtn{opacity:0;animation:fin .8s forwards}
+@keyframes fin{to{opacity:1}}
+.diary{background:radial-gradient(ellipse at 50% 30%,#1c2633,#0b0f14 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#d9d4c4}
+.diary .dhead{font:12px var(--mono);letter-spacing:.4em;color:#6d7d8a;margin-bottom:24px}
+.diary .dlines{width:620px}
+.diary p{margin:0 0 12px;font:17px/1.8 var(--serif);opacity:0;animation:fin 1s forwards;letter-spacing:.04em}
+.diary p:last-child{color:#fff;margin-top:20px}
+.talkroom{background:#0d0d0e;display:flex;align-items:center;justify-content:center}
+.talkroom .lamp{position:absolute;left:50%;top:-80px;width:900px;height:760px;transform:translateX(-50%);background:radial-gradient(ellipse at 50% 0%,rgba(255,236,190,.22),transparent 65%);pointer-events:none}
+.tbox,.obox{width:640px;position:relative;color:#d8d2c2}
+.tbox .tk,.obox .tk{font:11px var(--mono);letter-spacing:.35em;color:#7d7769;margin-bottom:18px}
+.tbox .intro,.obox .intro{font:15px/1.9 var(--serif);color:#a9a291}
+.tbox .tq,.obox .tq{font:20px/1.8 var(--serif);color:#f0eadb;margin:18px 0 26px}
+.topts{display:flex;flex-direction:column;gap:10px}
+.topt{text-align:left;padding:12px 18px;background:rgba(255,255,255,.03);border:1px solid #4a463d;color:#e8e2d2;font:15px var(--serif);letter-spacing:.05em;transition:.15s}
+.topt:hover:not(:disabled){background:rgba(255,255,255,.08);border-color:#c9c0a7}
+.topt:disabled{cursor:default}
+.tres{font:16px/1.9 var(--serif);color:#e6c9a0;margin:22px 0 14px}
+.office{background:radial-gradient(ellipse at 50% 40%,#2b2a26,#121110 75%);display:flex;align-items:center;justify-content:center}
+.ending{background:#e9e3d2;display:flex;align-items:center;justify-content:center;overflow:auto}
+.ebox{width:720px;position:relative;padding:30px 0}
+.ending .ek{font:12px var(--mono);letter-spacing:.35em;color:#7d7663}
+.ending h2{margin:6px 0 18px;font:900 40px var(--serif);letter-spacing:.4em;color:#2a2824}
+.ebody p{margin:0 0 10px;font:16px/1.85 var(--serif);color:#2f2b25;opacity:0;animation:fin 1.2s forwards}
+.ebody .elast{font-weight:900;font-size:18px;margin-top:16px}
+.erest{opacity:0;animation:fin 1s forwards}
+.erent{font:14px var(--serif);color:#5d584e;border-top:1px solid #c9bfa5;padding-top:12px}
+.eledger{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;font:13px var(--sans);color:#3e3a33;margin:12px 0}
+.eledger .lt{grid-column:1/3;font:700 12px var(--sans);letter-spacing:.3em;color:#7d7663;margin-bottom:4px}
+.eledger div{display:flex;justify-content:space-between;border-bottom:1px dotted #c9bfa5;padding:2px 0}
+.eledger b{font-weight:700}
+.eq{font:italic 17px var(--serif);color:#2a2824;margin:20px 0 16px}
+.ending .bigstamp{right:0;top:40px;bottom:auto}
+.diary.fast p,.diary.fast .ghostbtn,.ending.fast p,.ending.fast .erest,.ending.fast .bigstamp{animation-delay:0s!important;animation-duration:.2s!important}
