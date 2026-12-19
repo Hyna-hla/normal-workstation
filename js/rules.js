@@ -881,8 +881,24 @@ function snapshot() {
     flags: JSON.parse(JSON.stringify(S.flags)),
   };
 }
+// Reject malformed checkpoints before the title or the live run reads them.
+function validCheckpoint(o) {
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const chip = key => typeof key === 'string' && Object.hasOwn(T.startInv, key);
+  const widgets = ['bar', 'timer', 'backspace', 'map'];
+  return record(o) && o.v === SAVE_VERSION &&
+    Number.isInteger(o.day) && o.day >= 1 && o.day <= DAYS.length &&
+    [o.data, o.money, o.susp, o.interroN].every(Number.isFinite) &&
+    record(o.inv) && Object.keys(T.startInv).every(k => Number.isInteger(o.inv[k]) && o.inv[k] >= 0) &&
+    record(o.widgets) && widgets.every(k => typeof o.widgets[k] === 'boolean') &&
+    Array.isArray(o.slots) && o.slots.length === 3 && o.slots.every(row =>
+      Array.isArray(row) && row.length === 4 && row.every(t => t === null || chip(t))) &&
+    record(o.flags) && record(o.flags.xu) && record(o.flags.read) &&
+    Array.isArray(o.flags.pried) && o.flags.pried.every(k => widgets.includes(k)) &&
+    record(o.stats) && record(o.hintsDone) && Array.isArray(o.usedMsg);
+}
 function restore(o) {
-  if (!o || o.v !== SAVE_VERSION) return false;
+  if (!validCheckpoint(o)) return false;
   newRun();
   Object.assign(S, {
     data: o.data, money: o.money, susp: o.susp, widgets: { ...o.widgets }, inv: { ...o.inv },

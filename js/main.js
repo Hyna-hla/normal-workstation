@@ -5,7 +5,7 @@
    ===================================================================== */
 const SAVE_KEY = 'normal-workstation-save';
 function saveGame() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); } catch (e) {} }
-function loadSave() { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return o && o.v === SAVE_VERSION ? o : null; } catch (e) { return null; } }
+function loadSave() { try { const o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return validCheckpoint(o) ? o : null; } catch (e) { return null; } }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
 on('shiftStart', saveGame);
 on('ending', clearSave);

@@ -1,16 +1,16 @@
 ﻿// 全流程回归与专项断言测试（v0.5）
 // 用法：node tools/test.cjs
-const { chromium } = require('d:/Desktop/Claude/不要断电/recorder/node_modules/playwright');
+const { chromium } = require('playwright');
 const path = require('path');
 const OUT = path.join(__dirname, 'shots');
-const URL = 'file:///' + path.resolve(__dirname, '../index.html').replace(/\\/g, '/');
+const URL = require('node:url').pathToFileURL(path.resolve(__dirname, '../index.html')).href;
 
 function assert(cond, msg) {
   if (!cond) throw new Error('ASSERT FAILED: ' + msg);
 }
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge' });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
   const page = await browser.newPage({ viewport: { width: 1600, height: 917 } });
   const errs = [], out = [];
   page.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
@@ -28,6 +28,20 @@ function assert(cond, msg) {
 
   // ===== 流程 1：完整主线、防穿帮、C 线销赃、约谈返岗、撤回防插队 =====
   await page.goto(URL + '?new'); await wait(1600); await shot('01_title');
+  const checkpointOK = await ev(() => {
+    const good = snapshot();
+    const before = JSON.stringify(good);
+    for (const patch of [{ day: 0 }, { day: DAYS.length + 1 }, { slots: [[]] },
+        { flags: null }, { usedMsg: 2 }, { slots: good.slots.map(row => ['bad', ...row.slice(1)]) }]) {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...good, ...patch }));
+      if (loadSave() || restore({ ...good, ...patch }) || JSON.stringify(snapshot()) !== before) return false;
+    }
+    saveGame();
+    const fresh = loadSave();
+    clearSave();
+    return fresh && restore(fresh) === 1;
+  });
+  assert(checkpointOK, 'invalid checkpoints must not replace the current run');
   await page.click('#goBrief'); await wait(300); await shot('02_brief');
   await page.click('#goShift'); await wait(2000); await shot('03_day1');
 
@@ -263,6 +277,7 @@ function assert(cond, msg) {
   out.push('READ-A7 & DAY4 PROMOTED_BLIND & EMPTY-0418 BOUNCE OK');
 
   console.log(out.join('\n'));
-  console.log(errs.join('\n') || 'NO ERRORS');
+  assert(!errs.length, errs.join('\n'));
+  console.log('NO ERRORS');
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

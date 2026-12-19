@@ -2,9 +2,9 @@
 // 1) obedient（顺民对照组）：不掀盖板、0 偷窃、纯合规审单，验证死工资 4 天存款 340–380 元（绝对交不起 500 房租）
 // 2) stealth （标准潜行组）：老实掀盖板装芯片与重启熔断、纯合规审单，验证 4 天碎片 65–90、10 页全开、怀疑曲线与交租余钱 30–140 元
 // 用法：node tools/bot.cjs
-const { chromium } = require('d:/Desktop/Claude/不要断电/recorder/node_modules/playwright');
+const { chromium } = require('playwright');
 const path = require('path');
-const URL = 'file:///' + path.resolve(__dirname, '../index.html').replace(/\\/g, '/') + '?new';
+const URL = require('node:url').pathToFileURL(path.resolve(__dirname, '../index.html')).href + '?new';
 
 async function runMode(browser, mode) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 917 } });
@@ -84,7 +84,7 @@ async function runMode(browser, mode) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge' });
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
   const [ob, st] = await Promise.all([runMode(browser, 'obedient'), runMode(browser, 'stealth')]);
   for (const res of [ob, st]) {
     console.log(`\n=== MODE: ${res.mode} ===`);

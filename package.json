@@ -1,0 +1,10 @@
+{
+  "name": "normal-workstation",
+  "private": true,
+  "scripts": {
+    "test": "node tools/check-layers.cjs && node tools/test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
